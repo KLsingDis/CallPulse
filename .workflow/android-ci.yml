@@ -1,0 +1,59 @@
+# Gitee Go 流水线：单测 + lint + Debug APK。
+#
+# 使用前提：
+#   1. 在仓库首页开通 Gitee Go，并启用该流水线；
+#   2. Gitee Go 的构建镜像默认不带 Android SDK，下面的步骤会下载 commandline-tools；
+#   3. 首次运行请确认构建日志中 sdkmanager 安装成功，失败时按日志调整下载地址。
+#
+# 如果 Gitee Go 环境限制导致无法安装 SDK，可改用 GitHub 镜像仓库运行
+# .github/workflows/android-ci.yml，或使用本地 `gradlew` 执行同样的命令。
+version: '1.0'
+name: android-ci
+displayName: Android CI
+
+triggers:
+  push:
+    branches:
+      precise:
+        - master
+  pr:
+    branches:
+      precise:
+        - master
+
+variables:
+  ANDROID_SDK_ROOT: /root/android-sdk
+  ANDROID_HOME: /root/android-sdk
+  GRADLE_USER_HOME: /root/.gradle
+
+stages:
+  - stage: verify
+    displayName: 验证
+    strategy: fast
+    trigger: auto
+    steps:
+      - step: build@gradle
+        name: android_unit_test_and_build
+        displayName: 单测 / Lint / Debug APK
+        jdkVersion: 17
+        gradleVersion: 8.4
+        commands:
+          - |
+            set -e
+            SDK_ROOT="${ANDROID_SDK_ROOT}"
+            if [ ! -d "$SDK_ROOT/cmdline-tools/latest" ]; then
+              mkdir -p "$SDK_ROOT/cmdline-tools"
+              curl -fsSL -o /tmp/cmdline-tools.zip \
+                https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+              unzip -q /tmp/cmdline-tools.zip -d "$SDK_ROOT/cmdline-tools"
+              mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+            fi
+            export PATH="$SDK_ROOT/cmdline-tools/latest/bin:$PATH"
+            yes | sdkmanager --licenses > /dev/null || true
+            sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          - chmod +x ./gradlew
+          - ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+        artifacts:
+          - name: DEBUG_APK
+            path:
+              - ./app/build/outputs/apk/debug/app-debug.apk

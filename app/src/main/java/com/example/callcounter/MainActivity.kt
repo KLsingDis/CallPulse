@@ -1,60 +1,89 @@
 package com.example.callcounter
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.example.callcounter.data.model.CallDayStats
-import com.example.callcounter.data.model.PeriodStats
+import com.example.callcounter.data.prefs.UserSettings
 import com.example.callcounter.databinding.ActivityMainBinding
-import com.example.callcounter.util.CallLogHelper
+import com.example.callcounter.di.AppContainer
+import com.example.callcounter.domain.StatsViewMode
+import com.example.callcounter.ui.main.MainUiEvent
+import com.example.callcounter.ui.main.MainUiState
+import com.example.callcounter.ui.main.MainViewModel
 import com.example.callcounter.util.NotificationHelper
 import com.example.callcounter.util.PrefsHelper
 import com.example.callcounter.work.ReportScheduler
 import com.example.callcounter.work.ReportWorker
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
+/**
+ * 纯视图层：只做三件事——把用户操作转成 ViewModel 调用、把 state 映射到控件、处理 Android 权限与通知。
+ */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
-    private lateinit var prefs: PrefsHelper
-    private lateinit var callLogHelper: CallLogHelper
     private lateinit var notificationHelper: NotificationHelper
+    private lateinit var prefs: PrefsHelper
 
-    private var viewMode = ViewMode.DAY
-    private var refreshJob: Job? = null
+    private val container: AppContainer by lazy { (application as CallPulseApp).container }
 
-    private enum class ViewMode {
-        DAY, WEEK, MONTH
+    private val viewModel: MainViewModel by viewModels {
+        MainViewModel.factory(
+            repository = container.statsRepository,
+            settingsStore = container.settingsStore
+        )
     }
+
+    private var lastRenderedDaily: List<CallDayStats> = emptyList()
+    private var permissionDenied = false
 
     private val permissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
-        val allGranted = result.entries.all { it.value }
-        if (allGranted) {
+        if (result[Manifest.permission.READ_CALL_LOG] == true) {
+            permissionDenied = false
+            requestNotificationPermissionIfNeeded()
             refreshStats()
         } else {
+            permissionDenied = true
             Toast.makeText(this, R.string.permission_required, Toast.LENGTH_LONG).show()
             binding.tvStatus.setText(R.string.permission_denied)
+            if (settingsStore.callLogPermissionAsked &&
+                !shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG)
+            ) {
+                showPermissionSettingsDialog()
+            }
         }
     }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* 拒绝后不打断用户，达到目标时再引导去设置 */ }
+
+    private val settingsStore
+        get() = container.settingsStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,17 +91,16 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         prefs = PrefsHelper(this)
-        callLogHelper = CallLogHelper(this)
         notificationHelper = NotificationHelper(this)
 
         initViews()
-        loadSettings()
+        loadUploadSettings()
         observeUploadWork()
-        checkDateReset()
-        if (prefs.onboardingSeen) {
+        observeViewModel()
+        if (viewModel.onboardingSeen) {
             checkPermissions()
         } else {
-            binding.root.post { showOnboarding(true) }
+            binding.root.post { showOnboarding(firstLaunch = true) }
         }
     }
 
@@ -94,30 +122,54 @@ class MainActivity : AppCompatActivity() {
                     true
                 }
                 R.id.action_guide -> {
-                    showOnboarding(false)
+                    showOnboarding(firstLaunch = false)
                     true
                 }
                 else -> false
             }
         }
 
-        binding.viewModeGroup.check(binding.btnDayView.id)
         binding.viewModeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
-            viewMode = when (checkedId) {
-                binding.btnWeekView.id -> ViewMode.WEEK
-                binding.btnMonthView.id -> ViewMode.MONTH
-                else -> ViewMode.DAY
-            }
-            refreshStats()
+            viewModel.selectMode(
+                when (checkedId) {
+                    binding.btnWeekView.id -> StatsViewMode.WEEK
+                    binding.btnMonthView.id -> StatsViewMode.MONTH
+                    else -> StatsViewMode.DAY
+                }
+            )
         }
 
-        binding.btnSave.setOnClickListener { saveSettings() }
+        binding.btnSave.setOnClickListener {
+            viewModel.saveSettings(
+                rawTarget = binding.etTarget.text.toString(),
+                rawDedupMinutes = binding.etDedup.text.toString(),
+                filterShortNumbers = binding.switchFilterShort.isChecked
+            )
+            saveUploadSettings()
+        }
         binding.btnRefresh.setOnClickListener { refreshStats() }
         binding.btnUploadNow.setOnClickListener { uploadNow() }
         binding.switchUseBot.setOnCheckedChangeListener { _, _ ->
             updateReportModeVisibility()
         }
+    }
+
+    private fun loadUploadSettings() {
+        binding.switchUpload.isChecked = prefs.reportEnabled
+        binding.switchUseBot.isChecked = prefs.reportMode == PrefsHelper.MODE_BOT
+        binding.etPersonName.setText(prefs.personName)
+        binding.etServerUrl.setText(prefs.serverUrl)
+        binding.etReportToken.setText(prefs.reportToken)
+        binding.etBotWebhook.setText(prefs.botWebhookUrl)
+        updateReportModeVisibility()
+        updateUploadStatus()
+    }
+
+    private fun updateReportModeVisibility() {
+        val botMode = binding.switchUseBot.isChecked
+        binding.layoutServerFields.isVisible = !botMode
+        binding.layoutBotFields.isVisible = botMode
     }
 
     private fun observeUploadWork() {
@@ -139,46 +191,135 @@ class MainActivity : AppCompatActivity() {
             }
     }
 
-    private fun loadSettings() {
-        binding.etTarget.setText(prefs.targetCount.toString())
-        binding.etDedup.setText(prefs.dedupMinutes.toString())
-        binding.switchFilterShort.isChecked = prefs.filterShortNumber
-        binding.switchUpload.isChecked = prefs.reportEnabled
-        binding.switchUseBot.isChecked = prefs.reportMode == PrefsHelper.MODE_BOT
-        binding.etPersonName.setText(prefs.personName)
-        binding.etServerUrl.setText(prefs.serverUrl)
-        binding.etReportToken.setText(prefs.reportToken)
-        binding.etBotWebhook.setText(prefs.botWebhookUrl)
-        updateReportModeVisibility()
-        updateUploadStatus()
-    }
-
-    private fun updateReportModeVisibility() {
-        val botMode = binding.switchUseBot.isChecked
-        binding.layoutServerFields.isVisible = !botMode
-        binding.layoutBotFields.isVisible = botMode
-    }
-
-    private fun saveSettings() {
-        val target = binding.etTarget.text.toString().toIntOrNull()
-            ?.takeIf { it > 0 }
-            ?: PrefsHelper.DEFAULT_TARGET
-        val dedup = binding.etDedup.text.toString().toIntOrNull()
-            ?.takeIf { it >= 0 }
-            ?: PrefsHelper.DEFAULT_DEDUP_MINUTES
-
-        prefs.targetCount = target
-        prefs.dedupMinutes = dedup
-        prefs.filterShortNumber = binding.switchFilterShort.isChecked
-
-        val uploadSaved = saveUploadSettings()
-        if (uploadSaved) {
-            Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()
+    private fun observeViewModel() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { viewModel.state.collect(::render) }
+                launch { viewModel.settings.collect(::renderSettings) }
+                launch { viewModel.events.collect(::handleEvent) }
+            }
         }
-        refreshStats()
     }
 
-    private fun saveUploadSettings(): Boolean {
+    private fun render(state: MainUiState) {
+        binding.tvTotalCount.text = state.summary.total.toString()
+        binding.tvIncomingCount.text = state.summary.incoming.toString()
+        binding.tvOutgoingCount.text = state.summary.outgoing.toString()
+        binding.btnRefresh.isEnabled = !state.loading
+
+        syncModeSelection(state.mode)
+
+        val isDayMode = state.mode == StatsViewMode.DAY
+        if (isDayMode) {
+            binding.tvPeriodTitle.setText(R.string.today_total)
+            binding.progressTarget.isVisible = true
+            binding.tvTargetInfo.isVisible = true
+            binding.progressTarget.progress = state.progressPercent
+            binding.tvTargetInfo.text = getString(
+                R.string.target_progress,
+                state.summary.total,
+                state.settings.targetCount
+            )
+        } else {
+            binding.tvPeriodTitle.setText(
+                if (state.mode == StatsViewMode.WEEK) R.string.week_total else R.string.month_total
+            )
+            binding.progressTarget.isVisible = false
+            binding.tvTargetInfo.isVisible = false
+        }
+
+        binding.tvStatus.text = statusText(state)
+        renderPeriodDetails(state)
+    }
+
+    private fun renderSettings(settings: UserSettings) {
+        val target = settings.targetCount.toString()
+        if (binding.etTarget.text?.toString() != target) {
+            binding.etTarget.setText(target)
+        }
+        val dedup = settings.dedupMinutes.toString()
+        if (binding.etDedup.text?.toString() != dedup) {
+            binding.etDedup.setText(dedup)
+        }
+        binding.switchFilterShort.isChecked = settings.filterShortNumbers
+    }
+
+    private fun handleEvent(event: MainUiEvent) {
+        when (event) {
+            is MainUiEvent.TargetReached -> {
+                if (!notificationHelper.sendTargetReachedNotification(event.total)) {
+                    showNotificationSettingsDialog()
+                }
+            }
+            MainUiEvent.SettingsSaved ->
+                Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun syncModeSelection(mode: StatsViewMode) {
+        val checkedId = when (mode) {
+            StatsViewMode.DAY -> binding.btnDayView.id
+            StatsViewMode.WEEK -> binding.btnWeekView.id
+            StatsViewMode.MONTH -> binding.btnMonthView.id
+        }
+        if (binding.viewModeGroup.checkedButtonId != checkedId) {
+            binding.viewModeGroup.check(checkedId)
+        }
+    }
+
+    private fun statusText(state: MainUiState): String = when {
+        permissionDenied -> getString(R.string.permission_denied)
+        !hasCallLogPermission() -> getString(R.string.permission_required)
+        state.updatedDate.isEmpty() -> getString(R.string.waiting_permission)
+        state.mode == StatsViewMode.DAY -> getString(R.string.updated_today, state.updatedDate)
+        state.mode == StatsViewMode.WEEK -> getString(R.string.updated_week)
+        else -> getString(R.string.updated_month)
+    }
+
+    private fun renderPeriodDetails(state: MainUiState) {
+        val showDetails = state.mode != StatsViewMode.DAY
+        binding.layoutPeriodDetails.isVisible = showDetails
+        if (!showDetails) {
+            lastRenderedDaily = emptyList()
+            return
+        }
+        if (state.daily == lastRenderedDaily) return
+        lastRenderedDaily = state.daily
+
+        binding.periodDetailsRows.removeAllViews()
+        state.daily.forEachIndexed { index, day ->
+            binding.periodDetailsRows.addView(createDetailRow(day))
+            if (index < state.daily.lastIndex) {
+                val divider = View(this).apply {
+                    setBackgroundColor(getColor(R.color.detail_divider))
+                }
+                binding.periodDetailsRows.addView(divider, LinearLayout.LayoutParams(-1, 1))
+            }
+        }
+    }
+
+    private fun createDetailRow(day: CallDayStats): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(12, 14, 12, 14)
+        }
+        addCell(row, day.date, Gravity.START)
+        addCell(row, day.total.toString(), Gravity.CENTER)
+        addCell(row, day.incoming.toString(), Gravity.CENTER)
+        addCell(row, day.outgoing.toString(), Gravity.CENTER)
+        return row
+    }
+
+    private fun addCell(row: LinearLayout, value: String, gravity: Int) {
+        val cell = TextView(this).apply {
+            text = value
+            this.gravity = gravity
+            setTextAppearance(R.style.TextAppearance_CallCounter_BodyMedium)
+        }
+        row.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+    }
+
+    private fun saveUploadSettings() {
         val person = binding.etPersonName.text?.toString()?.trim().orEmpty()
         val botMode = binding.switchUseBot.isChecked
         val webhook = binding.etBotWebhook.text?.toString()?.trim().orEmpty()
@@ -196,30 +337,30 @@ class MainActivity : AppCompatActivity() {
             prefs.reportEnabled = false
             ReportScheduler.cancel(this)
             updateUploadStatus()
-            return true
+            return
         }
 
         if (person.isEmpty()) {
             disableUpload(R.string.report_need_config)
-            return false
+            return
         }
         val target = if (botMode) webhook else server
         if (botMode && webhook.isEmpty()) {
             disableUpload(R.string.report_need_config_bot)
-            return false
+            return
         }
         if (!botMode && (server.isEmpty() || token.isEmpty())) {
             disableUpload(R.string.report_need_config_server)
-            return false
+            return
         }
         if (!target.startsWith("https://") && !target.startsWith("http://")) {
             disableUpload(R.string.report_url_invalid)
-            return false
+            return
         }
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (!debuggable && !target.startsWith("https://")) {
             disableUpload(R.string.report_https_required)
-            return false
+            return
         }
 
         prefs.reportEnabled = true
@@ -228,7 +369,6 @@ class MainActivity : AppCompatActivity() {
         if (!ReportScheduler.isExactAlarmAllowed(this)) {
             showExactAlarmDialog()
         }
-        return true
     }
 
     private fun disableUpload(messageRes: Int) {
@@ -305,147 +445,109 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun checkPermissions() {
-        val callLogMissing = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.READ_CALL_LOG
-        ) != PackageManager.PERMISSION_GRANTED
-
-        if (!callLogMissing) {
-            refreshStats()
-            return
-        }
-
-        binding.tvStatus.setText(R.string.permission_required)
-        permissionsLauncher.launch(arrayOf(Manifest.permission.READ_CALL_LOG))
-    }
-
     private fun showOnboarding(firstLaunch: Boolean) {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.onboarding_title)
             .setMessage(R.string.onboarding_message)
             .setPositiveButton(R.string.onboarding_start) { _, _ ->
-                if (firstLaunch) prefs.onboardingSeen = true
+                if (firstLaunch) viewModel.markOnboardingSeen()
                 checkPermissions()
             }
             .setNegativeButton(if (firstLaunch) R.string.onboarding_later else R.string.close) { _, _ ->
                 if (firstLaunch) {
-                    prefs.onboardingSeen = true
+                    viewModel.markOnboardingSeen()
                     checkPermissions()
                 }
             }
             .show()
     }
 
-    private fun checkDateReset() {
-        val today = callLogHelper.getTodayDateString()
-        if (prefs.lastDate != today) {
-            prefs.resetDaily(today)
+    private fun checkPermissions() {
+        if (hasCallLogPermission()) {
+            requestNotificationPermissionIfNeeded()
+            refreshStats()
+            return
         }
+        binding.tvStatus.setText(R.string.permission_required)
+        when {
+            settingsStore.callLogPermissionAsked &&
+                !shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG) -> {
+                showPermissionSettingsDialog()
+            }
+            settingsStore.callLogPermissionAsked -> showPermissionRationaleDialog()
+            else -> requestCallLogPermission()
+        }
+    }
+
+    private fun requestCallLogPermission() {
+        settingsStore.callLogPermissionAsked = true
+        permissionsLauncher.launch(arrayOf(Manifest.permission.READ_CALL_LOG))
+    }
+
+    private fun showPermissionRationaleDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.permission_rationale_title)
+            .setMessage(R.string.permission_rationale_message)
+            .setPositiveButton(R.string.continue_label) { _, _ -> requestCallLogPermission() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showPermissionSettingsDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.permission_rationale_title)
+            .setMessage(R.string.permission_settings_message)
+            .setPositiveButton(R.string.go_to_settings) { _, _ ->
+                startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", packageName, null)
+                    )
+                )
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (hasNotificationPermission() || settingsStore.notificationPermissionAsked) return
+        settingsStore.notificationPermissionAsked = true
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun showNotificationSettingsDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.notification_rationale_title)
+            .setMessage(R.string.notification_settings_message)
+            .setPositiveButton(R.string.go_to_settings) { _, _ ->
+                startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                )
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun refreshStats() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
+        permissionDenied = false
+        if (!hasCallLogPermission()) {
             binding.tvStatus.setText(R.string.permission_required)
             return
         }
-
-        refreshJob?.cancel()
-        refreshJob = lifecycleScope.launch {
-            val report = withContext(Dispatchers.IO) {
-                when (viewMode) {
-                    ViewMode.DAY -> null
-                    ViewMode.WEEK -> callLogHelper.getWeekReport()
-                    ViewMode.MONTH -> callLogHelper.getMonthReport()
-                }
-            }
-            val stats = report?.summary ?: withContext(Dispatchers.IO) {
-                callLogHelper.getTodayStats()
-            }
-
-            binding.tvTotalCount.text = stats.total.toString()
-            binding.tvIncomingCount.text = stats.incoming.toString()
-            binding.tvOutgoingCount.text = stats.outgoing.toString()
-
-            val target = prefs.targetCount
-            if (viewMode == ViewMode.DAY) {
-                binding.tvPeriodTitle.setText(R.string.today_total)
-                val progress = if (target > 0) (stats.total * 100 / target).coerceAtMost(100) else 0
-                binding.progressTarget.isVisible = true
-                binding.tvTargetInfo.isVisible = true
-                binding.progressTarget.progress = progress
-                binding.tvTargetInfo.text = getString(R.string.target_progress, stats.total, target)
-            } else {
-                binding.tvPeriodTitle.setText(
-                    if (viewMode == ViewMode.WEEK) R.string.week_total else R.string.month_total
-                )
-                binding.progressTarget.isVisible = false
-                binding.tvTargetInfo.isVisible = false
-            }
-
-            binding.tvStatus.text = when (viewMode) {
-                ViewMode.DAY -> getString(R.string.updated_today, callLogHelper.getTodayDateString())
-                ViewMode.WEEK -> getString(R.string.updated_week)
-                ViewMode.MONTH -> getString(R.string.updated_month)
-            }
-
-            updatePeriodDetails(report)
-
-            if (viewMode == ViewMode.DAY) checkTarget(stats.total)
-        }
+        viewModel.refresh()
     }
 
-    private fun updatePeriodDetails(report: PeriodStats?) {
-        if (viewMode == ViewMode.DAY) {
-            binding.layoutPeriodDetails.isVisible = false
-            return
-        }
+    private fun hasCallLogPermission(): Boolean = ContextCompat.checkSelfPermission(
+        this,
+        Manifest.permission.READ_CALL_LOG
+    ) == PackageManager.PERMISSION_GRANTED
 
-        val dailyStats = report?.daily.orEmpty()
-        binding.periodDetailsRows.removeAllViews()
-
-        dailyStats.forEachIndexed { index, day ->
-            binding.periodDetailsRows.addView(createDetailRow(day))
-            if (index < dailyStats.lastIndex) {
-                val divider = View(this).apply {
-                    setBackgroundColor(getColor(R.color.detail_divider))
-                }
-                binding.periodDetailsRows.addView(
-                    divider,
-                    LinearLayout.LayoutParams(-1, 1)
-                )
-            }
-        }
-        binding.layoutPeriodDetails.isVisible = true
-    }
-
-    private fun createDetailRow(day: CallDayStats): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(12, 14, 12, 14)
-        }
-        addCell(row, day.date, Gravity.START)
-        addCell(row, day.total.toString(), Gravity.CENTER)
-        addCell(row, day.incoming.toString(), Gravity.CENTER)
-        addCell(row, day.outgoing.toString(), Gravity.CENTER)
-        return row
-    }
-
-    private fun addCell(row: LinearLayout, value: String, gravity: Int) {
-        val cell = TextView(this).apply {
-            text = value
-            this.gravity = gravity
-            setTextAppearance(R.style.TextAppearance_CallCounter_BodyMedium)
-        }
-        row.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-    }
-
-    private fun checkTarget(total: Int) {
-        if (total >= prefs.targetCount && !prefs.remindedToday) {
-            notificationHelper.sendTargetReachedNotification(total)
-            prefs.remindedToday = true
-        }
-    }
+    private fun hasNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
 }

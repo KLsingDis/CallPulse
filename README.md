@@ -25,7 +25,7 @@ CallPulse 是一款轻量的 Android 通话统计应用，支持日、周、月�
 - Uses the standard Android Call Log provider
 - Build-verified and checked on Xiaomi dark mode; other vendor devices use standard Android APIs but require device-specific validation
 
-The app requires `READ_CALL_LOG` to read call history. Android 13 and above may also require `POST_NOTIFICATIONS` for target reminders. Vendor permission managers may require these permissions to be enabled manually.
+The app requires `READ_CALL_LOG` to read call history. Android 13 and above also asks for `POST_NOTIFICATIONS` so the daily target reminder works; if notifications stay disabled, reaching the target opens the system notification settings. If call log permission is permanently denied, the app opens the app settings page instead of asking again. Vendor permission managers may require these permissions to be enabled manually.
 
 The default UI is Chinese. When the device's preferred language is English, Android automatically loads the English resources. Other languages fall back to Chinese until a dedicated translation is added.
 
@@ -40,18 +40,51 @@ Requirements:
 Build a debug APK:
 
 ```bash
-./tools/gradle-8.4/bin/gradle :app:assembleDebug
+./gradlew :app:assembleDebug
 ```
 
 On Windows:
 
 ```powershell
-.\tools\gradle-8.4\bin\gradle.bat :app:assembleDebug
+.\gradlew.bat :app:assembleDebug
 ```
 
 The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
+The wrapper downloads Gradle 8.4 on first use from the Tencent Cloud mirror (`mirrors.cloud.tencent.com`) configured in `gradle/wrapper/gradle-wrapper.properties`, which is reachable from mainland China. To use the official distribution instead, replace `distributionUrl` with `https://services.gradle.org/distributions/gradle-8.4-bin.zip`. If the machine cannot use the wrapper at all, a local Gradle 8.4 or the optional `tools/` directory works too:
+
+```powershell
+.\tools\gradle-8.4\bin\gradle.bat :app:assembleDebug
+```
+
 The local `tools/` directory is optional and is intentionally excluded from version control. Use a locally installed JDK, Android SDK, and Gradle when those tools are not present.
+
+## Testing
+
+Unit tests cover the statistics rules (filtering, deduplication, week/month boundaries), the repository period calculation, and the ViewModel state/event flow.
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
+
+The report is written to `app/build/reports/tests/testDebugUnitTest/index.html`.
+
+Code style and static analysis:
+
+```bash
+./gradlew :app:ktlintCheck :app:lintDebug
+```
+
+CI runs unit tests, ktlint, lint, and a debug build for every push and pull request:
+
+- `.workflow/android-ci.yml` — Gitee Go pipeline (enable it in the repository's Pipeline page first; it installs the Android SDK on the build image)
+- `.github/workflows/android-ci.yml` — GitHub Actions, for a GitHub mirror of the repository
+
+Dependency versions live in `gradle/libs.versions.toml`. Release builds enable R8 and resource shrinking; keep rules are in `app/proguard-rules.pro`.
+
+> On Windows, if the checkout path contains non-ASCII characters, Gradle 8.4's test worker may fail with `ClassNotFoundException`. Map the drive to an ASCII path first, for example `subst X: "E:\代码块"`, then run Gradle from `X:\call-pulse`.
+
+Manual device checks are listed in [docs/manual-test-checklist.md](docs/manual-test-checklist.md).
 
 ## Version Management
 
@@ -69,12 +102,21 @@ Increment `app.versionCode` for every release and update `app.versionName` at th
 Signing credentials are never stored in the repository. Provide these environment variables when building a release:
 
 ```text
+GITEE_TOKEN
 RELEASE_STORE_PASSWORD
 RELEASE_KEY_ALIAS
 RELEASE_KEY_PASSWORD
 ```
 
-The local keystore is ignored by Git and must be backed up securely outside the repository.
+To avoid putting secrets in shell history or chat, run the helper script and enter the values at the prompts:
+
+```powershell
+.\scripts\set-release-env.ps1
+```
+
+It writes them as user-level environment variables, so restart the terminal (and OpenCode) afterwards.
+
+The local keystore is ignored by Git and must be backed up securely outside the repository. It belongs at `app/keystore/release.keystore`.
 
 ## Publishing an APK
 
@@ -87,7 +129,7 @@ Every release should publish a signed APK as a Gitee Release asset. Do not commi
 $env:RELEASE_STORE_PASSWORD = "your-keystore-password"
 $env:RELEASE_KEY_ALIAS = "your-key-alias"
 $env:RELEASE_KEY_PASSWORD = "your-key-password"
-.\tools\gradle-8.4\bin\gradle.bat :app:assembleRelease
+.\gradlew.bat :app:assembleRelease
 ```
 
 3. Verify the APK at `app/build/outputs/apk/release/app-release.apk` and confirm that its version matches `gradle.properties`.
@@ -133,18 +175,31 @@ The server credentials, report token, and admin token live in `server/.env`, whi
 
 ## Project Layout
 
+The app follows a small MVVM layering; see [docs/architecture.md](docs/architecture.md) for the dependency rules and extension guide.
+
 ```text
 app/src/main/java/com/example/callcounter/
-├── MainActivity.kt
-├── data/model/
-│   ├── CallDayStats.kt
-│   ├── CallLogItem.kt
-│   ├── CallStats.kt
-│   └── PeriodStats.kt
+├── CallPulseApp.kt               # Application + dependency container
+├── MainActivity.kt               # view layer: render state, permissions, notifications
+├── di/AppContainer.kt
+├── domain/                       # pure statistics rules, no Android dependencies
+│   ├── CallLogProcessor.kt
+│   ├── CallLogRules.kt
+│   ├── StatsPeriods.kt
+│   └── StatsViewMode.kt
+├── data/
+│   ├── model/
+│   ├── prefs/                    # settings abstraction
+│   ├── repo/                     # StatsRepository
+│   └── source/                   # CallLog provider query
+├── ui/main/
+│   ├── MainUiState.kt
+│   ├── MainUiEvent.kt
+│   └── MainViewModel.kt
 └── util/
-    ├── CallLogHelper.kt
     ├── NotificationHelper.kt
     └── PrefsHelper.kt
+app/src/test/java/com/example/callcounter/   # JVM unit tests
 ```
 
 The optional Feishu companion service lives in `server/`:
@@ -174,4 +229,4 @@ CallPulse reads call history locally. The optional upload is disabled by default
 - Home screen widget
 - CSV/Excel export
 - Custom blacklist
-- Automated unit tests for date boundaries and deduplication rules
+- Instrumented UI tests for permission and rotation flows

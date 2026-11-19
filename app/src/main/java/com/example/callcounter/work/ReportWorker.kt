@@ -14,11 +14,14 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.example.callcounter.CallPulseApp
 import com.example.callcounter.R
+import com.example.callcounter.data.model.CallStats
 import com.example.callcounter.data.model.ReportPayload
+import com.example.callcounter.domain.CallLogRules
+import com.example.callcounter.domain.StatsViewMode
 import com.example.callcounter.net.ReportClient
 import com.example.callcounter.net.SendResult
-import com.example.callcounter.util.CallLogHelper
 import com.example.callcounter.util.PrefsHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -75,7 +78,7 @@ class ReportWorker(
         runLock.withLock { runReport() }
     }
 
-    private fun runReport(): Result {
+    private suspend fun runReport(): Result {
         val context = applicationContext
         val prefs = PrefsHelper(context)
         val manual = inputData.getBoolean(KEY_MANUAL, false)
@@ -103,7 +106,7 @@ class ReportWorker(
             return Result.failure()
         }
 
-        val stats = CallLogHelper(context).getTodayStats()
+        val stats = loadTodayStats(context)
         val now = Date()
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
         val payload = ReportPayload(
@@ -162,6 +165,18 @@ class ReportWorker(
         return retryOrFail()
     }
 
+    private suspend fun loadTodayStats(context: Context): CallStats = runCatching {
+        val container = (context.applicationContext as CallPulseApp).container
+        val settings = container.settingsStore.settings
+        container.statsRepository.loadReport(
+            mode = StatsViewMode.DAY,
+            rules = CallLogRules(
+                dedupMinutes = settings.dedupMinutes,
+                filterShortNumbers = settings.filterShortNumbers
+            )
+        ).summary
+    }.getOrElse { CallStats() }
+
     private fun retryOrFail(): Result {
         return if (runAttemptCount < 3) Result.retry() else Result.failure()
     }
@@ -186,4 +201,3 @@ class ReportWorker(
         }
     }
 }
-

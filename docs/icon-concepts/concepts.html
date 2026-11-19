@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CallPulse 图标方案</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 36px 40px 28px;
+    background: #F4F1F8;
+    font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+    color: #1C1B1F;
+  }
+  h1 { margin: 0 0 4px; font-size: 26px; font-weight: 700; letter-spacing: .2px; }
+  .sub { margin: 0 0 26px; font-size: 14px; color: #625B71; }
+  .row { display: flex; gap: 20px; }
+  .card {
+    flex: 1; background: #FFFFFF; border-radius: 22px; padding: 22px 18px 18px;
+    box-shadow: 0 1px 2px rgba(28,27,31,.06), 0 8px 24px rgba(28,27,31,.06);
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .big { width: 176px; height: 176px; }
+  .badge {
+    margin-top: 16px; font-size: 12px; font-weight: 700; letter-spacing: .4px;
+    color: #6750A4; background: #EADDFF; border-radius: 999px; padding: 4px 10px;
+  }
+  .name { margin-top: 10px; font-size: 16px; font-weight: 700; }
+  .desc { margin-top: 4px; font-size: 12px; line-height: 1.55; color: #625B71; text-align: center; min-height: 38px; }
+  .sizes { margin-top: 14px; display: flex; align-items: flex-end; gap: 14px; }
+  .sizes img { display: block; }
+  .sizes span { font-size: 11px; color: #79747E; }
+  .small { width: 48px; height: 48px; }
+  .tiny { width: 32px; height: 32px; }
+  .foot { margin-top: 24px; font-size: 12px; color: #79747E; }
+</style>
+</head>
+<body>
+  <h1>CallPulse 图标方案 · 5 选 1</h1>
+  <p class="sub">108 × 108 dp 自适应图标预览 · 紫色 / 橙色取自应用现有主题色 · 均为可编辑 SVG</p>
+
+  <div class="row">
+    <div class="card">
+      <img class="big" src="option-1-material-you.svg" alt="">
+      <div class="badge">方案 01</div>
+      <div class="name">Material You 扁平</div>
+      <div class="desc">电话 + 上升柱状图，Google 官方风格，识别度最高</div>
+      <div class="sizes">
+        <img class="small" src="option-1-material-you.svg" alt="">
+        <img class="tiny" src="option-1-material-you.svg" alt="">
+        <span>48 / 32 px</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <img class="big" src="option-2-pulse-line.svg" alt="">
+      <div class="badge">方案 02</div>
+      <div class="name">Pulse 脉冲线</div>
+      <div class="desc">呼应 CallPulse 名称，深色底 + 薄荷绿，适合黑白单色图层</div>
+      <div class="sizes">
+        <img class="small" src="option-2-pulse-line.svg" alt="">
+        <img class="tiny" src="option-2-pulse-line.svg" alt="">
+        <span>48 / 32 px</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <img class="big" src="option-3-outline.svg" alt="">
+      <div class="badge">方案 03</div>
+      <div class="name">Outline 极简</div>
+      <div class="desc">细线电话 + 增长箭头，轻盈克制，适合工具类应用</div>
+      <div class="sizes">
+        <img class="small" src="option-3-outline.svg" alt="">
+        <img class="tiny" src="option-3-outline.svg" alt="">
+        <span>48 / 32 px</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <img class="big" src="option-4-target-ring.svg" alt="">
+      <div class="badge">方案 04</div>
+      <div class="name">Target Ring 目标环</div>
+      <div class="desc">75% 进度环 + 电话，直接表达「每日目标」，橙色点缀</div>
+      <div class="sizes">
+        <img class="small" src="option-4-target-ring.svg" alt="">
+        <img class="tiny" src="option-4-target-ring.svg" alt="">
+        <span>48 / 32 px</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <img class="big" src="option-5-gradient-depth.svg" alt="">
+      <div class="badge">方案 05</div>
+      <div class="name">Gradient Depth 立体渐变</div>
+      <div class="desc">蓝紫渐变 + 轻投影，接近小米 HyperOS / 应用商店风格</div>
+      <div class="sizes">
+        <img class="small" src="option-5-gradient-depth.svg" alt="">
+        <img class="tiny" src="option-5-gradient-depth.svg" alt="">
+        <span>48 / 32 px</span>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">说明：01/02/03 为扁平或线性风格，更适合 Material You 主题图标；04/05 视觉更重，桌面存在感更强。选定后会拆成自适应图标的前景 / 背景 / 单色三层。</p>
+</body>
+</html>

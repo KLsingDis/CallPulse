@@ -3,6 +3,7 @@ package com.example.callcounter.util
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.callcounter.data.model.ReportPayload
+import com.example.callcounter.data.prefs.UserSettings
 import org.json.JSONArray
 
 class PrefsHelper(context: Context) {
@@ -16,6 +17,8 @@ class PrefsHelper(context: Context) {
         private const val KEY_REMINDED_TODAY = "reminded_today"
         private const val KEY_LAST_DATE = "last_date"
         private const val KEY_ONBOARDING_SEEN = "onboarding_seen"
+        private const val KEY_CALL_LOG_ASKED = "call_log_permission_asked"
+        private const val KEY_NOTIFICATION_ASKED = "notification_permission_asked"
         private const val KEY_REPORT_ENABLED = "report_enabled"
         private const val KEY_REPORT_MODE = "report_mode"
         private const val KEY_PERSON_NAME = "report_person_name"
@@ -28,8 +31,8 @@ class PrefsHelper(context: Context) {
 
         const val MODE_SERVER = "server"
         const val MODE_BOT = "bot"
-        const val DEFAULT_TARGET = 50
-        const val DEFAULT_DEDUP_MINUTES = 5
+        const val DEFAULT_TARGET = UserSettings.DEFAULT_TARGET
+        const val DEFAULT_DEDUP_MINUTES = UserSettings.DEFAULT_DEDUP_MINUTES
     }
 
     var targetCount: Int
@@ -55,6 +58,14 @@ class PrefsHelper(context: Context) {
     var onboardingSeen: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_SEEN, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_SEEN, value).apply()
+
+    var callLogPermissionAsked: Boolean
+        get() = prefs.getBoolean(KEY_CALL_LOG_ASKED, false)
+        set(value) = prefs.edit().putBoolean(KEY_CALL_LOG_ASKED, value).apply()
+
+    var notificationPermissionAsked: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFICATION_ASKED, false)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIFICATION_ASKED, value).apply()
 
     var reportEnabled: Boolean
         get() = prefs.getBoolean(KEY_REPORT_ENABLED, false)
