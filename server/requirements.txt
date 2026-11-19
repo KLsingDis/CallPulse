@@ -1,0 +1,7 @@
+Flask>=3.0,<4
+requests>=2.31,<3
+APScheduler>=3.10,<4
+python-dotenv>=1.0,<2
+tzdata>=2024.1
+gunicorn>=21; platform_system != "Windows"
+waitress>=3; platform_system == "Windows"
