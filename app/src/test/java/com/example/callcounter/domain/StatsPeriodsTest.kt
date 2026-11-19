@@ -1,8 +1,8 @@
 package com.example.callcounter.domain
 
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
 
 class StatsPeriodsTest {
 
@@ -12,7 +12,7 @@ class StatsPeriodsTest {
             LocalDate.of(2026, 11, 16) to LocalDate.of(2026, 11, 16), // 周一
             LocalDate.of(2026, 11, 19) to LocalDate.of(2026, 11, 16), // 周四
             LocalDate.of(2026, 11, 22) to LocalDate.of(2026, 11, 16), // 周日
-            LocalDate.of(2026, 11, 23) to LocalDate.of(2026, 11, 23)  // 下周一
+            LocalDate.of(2026, 11, 23) to LocalDate.of(2026, 11, 23) // 下周一
         )
 
         cases.forEach { (today, expected) ->
