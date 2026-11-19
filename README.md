@@ -15,7 +15,8 @@ CallPulse 是一款轻量的 Android 通话统计应用，支持日、周、月�
 - Light and dark theme support
 - English and Chinese UI with automatic system-language selection
 - First-launch onboarding guide, available again from the toolbar menu
-- No background service and no data upload
+- Optional daily 18:30 Feishu upload of the outgoing call count
+- No background service unless the optional upload is enabled; no data upload by default
 
 ## Compatibility
 
@@ -57,8 +58,8 @@ The local `tools/` directory is optional and is intentionally excluded from vers
 Application versions are managed in the root `gradle.properties` file:
 
 ```properties
-app.versionCode=2
-app.versionName=1.1.0
+app.versionCode=4
+app.versionName=1.3.0
 ```
 
 Increment `app.versionCode` for every release and update `app.versionName` at the same time.
@@ -102,10 +103,23 @@ $env:GITEE_TOKEN = "your-gitee-access-token"
 $env:RELEASE_STORE_PASSWORD = "your-keystore-password"
 $env:RELEASE_KEY_ALIAS = "your-key-alias"
 $env:RELEASE_KEY_PASSWORD = "your-key-password"
-.\scripts\release.ps1 -VersionName 1.2.0 -VersionCode 3 -ReleaseNotes "Add English localization"
+.\scripts\release.ps1 -VersionName 1.3.0 -VersionCode 4 -ReleaseNotes "Add optional Feishu daily upload"
 ```
 
 Use `-SkipGitee -SkipPush` for a local release-build test. The script refuses to run with uncommitted changes or an existing version tag.
+
+## Feishu Automation
+
+The optional upload feature is documented in [`docs/feishu-automation.md`](docs/feishu-automation.md). It consists of:
+
+- an opt-in setting in the Android app that reports the current day's outgoing count at 18:30;
+- two delivery modes:
+  - **Feishu group bot** (default): the app posts a text message to a custom group-bot webhook; the self-built app bot receives it through event subscription and the server writes the sheet;
+  - **server API**: the app posts JSON directly to the companion server;
+- a small FastAPI service in `server/` that writes the value to the matching person sheet and date row in the monthly Feishu wiki document;
+- automatic monthly document discovery, so the December document created on November 25 is picked up when December starts.
+
+The server credentials, report token, and admin token live in `server/.env`, which is ignored by Git. The Feishu app secret must never be embedded in the APK.
 
 ## Statistics Rules
 
@@ -133,9 +147,27 @@ app/src/main/java/com/example/callcounter/
     └── PrefsHelper.kt
 ```
 
+The optional Feishu companion service lives in `server/`:
+
+```text
+server/
+├── app/
+│   ├── main.py          # HTTP API and background sync loop
+│   ├── feishu.py        # Feishu tenant token, wiki, sheets client
+│   ├── resolver.py      # monthly document discovery
+│   ├── layout.py        # person/date cell detection
+│   ├── sync.py          # idempotent pending-report sync
+│   ├── db.py            # SQLite queue
+│   └── cli.py           # discover / inspect / sync commands
+├── tests/
+├── Dockerfile
+├── docker-compose.yml
+└── Caddyfile
+```
+
 ## Privacy
 
-CallPulse reads call history locally and does not upload call records or personal data.
+CallPulse reads call history locally. The optional upload is disabled by default. When enabled, only the person name, date, outgoing count, incoming count, device identifier, and app version are sent to the server configured by the user; phone numbers and individual call records are not uploaded.
 
 ## Roadmap
 

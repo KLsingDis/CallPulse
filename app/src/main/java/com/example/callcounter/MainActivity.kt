@@ -1,6 +1,7 @@
 package com.example.callcounter
 
 import android.Manifest
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.Gravity
@@ -13,6 +14,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.example.callcounter.data.model.CallDayStats
 import com.example.callcounter.data.model.PeriodStats
@@ -20,6 +23,8 @@ import com.example.callcounter.databinding.ActivityMainBinding
 import com.example.callcounter.util.CallLogHelper
 import com.example.callcounter.util.NotificationHelper
 import com.example.callcounter.util.PrefsHelper
+import com.example.callcounter.work.ReportScheduler
+import com.example.callcounter.work.ReportWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -62,6 +67,7 @@ class MainActivity : AppCompatActivity() {
 
         initViews()
         loadSettings()
+        observeUploadWork()
         checkDateReset()
         if (prefs.onboardingSeen) {
             checkPermissions()
@@ -73,6 +79,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshStats()
+        updateUploadStatus()
     }
 
     private fun initViews() {
@@ -107,12 +114,49 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnSave.setOnClickListener { saveSettings() }
         binding.btnRefresh.setOnClickListener { refreshStats() }
+        binding.btnUploadNow.setOnClickListener { uploadNow() }
+        binding.switchUseBot.setOnCheckedChangeListener { _, _ ->
+            updateReportModeVisibility()
+        }
+    }
+
+    private fun observeUploadWork() {
+        WorkManager.getInstance(this)
+            .getWorkInfosForUniqueWorkLiveData(ReportWorker.UNIQUE_NAME)
+            .observe(this) { infos ->
+                val info = infos?.lastOrNull() ?: return@observe
+                when (info.state) {
+                    WorkInfo.State.ENQUEUED,
+                    WorkInfo.State.RUNNING ->
+                        binding.tvUploadStatus.setText(R.string.report_uploading)
+
+                    WorkInfo.State.SUCCEEDED,
+                    WorkInfo.State.FAILED ->
+                        updateUploadStatus()
+
+                    else -> Unit
+                }
+            }
     }
 
     private fun loadSettings() {
         binding.etTarget.setText(prefs.targetCount.toString())
         binding.etDedup.setText(prefs.dedupMinutes.toString())
         binding.switchFilterShort.isChecked = prefs.filterShortNumber
+        binding.switchUpload.isChecked = prefs.reportEnabled
+        binding.switchUseBot.isChecked = prefs.reportMode == PrefsHelper.MODE_BOT
+        binding.etPersonName.setText(prefs.personName)
+        binding.etServerUrl.setText(prefs.serverUrl)
+        binding.etReportToken.setText(prefs.reportToken)
+        binding.etBotWebhook.setText(prefs.botWebhookUrl)
+        updateReportModeVisibility()
+        updateUploadStatus()
+    }
+
+    private fun updateReportModeVisibility() {
+        val botMode = binding.switchUseBot.isChecked
+        binding.layoutServerFields.isVisible = !botMode
+        binding.layoutBotFields.isVisible = botMode
     }
 
     private fun saveSettings() {
@@ -127,8 +171,138 @@ class MainActivity : AppCompatActivity() {
         prefs.dedupMinutes = dedup
         prefs.filterShortNumber = binding.switchFilterShort.isChecked
 
-        Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()
+        val uploadSaved = saveUploadSettings()
+        if (uploadSaved) {
+            Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()
+        }
         refreshStats()
+    }
+
+    private fun saveUploadSettings(): Boolean {
+        val person = binding.etPersonName.text?.toString()?.trim().orEmpty()
+        val botMode = binding.switchUseBot.isChecked
+        val webhook = binding.etBotWebhook.text?.toString()?.trim().orEmpty()
+        val server = binding.etServerUrl.text?.toString()?.trim()?.trimEnd('/').orEmpty()
+        val token = binding.etReportToken.text?.toString()?.trim().orEmpty()
+        val enabled = binding.switchUpload.isChecked
+
+        prefs.personName = person
+        prefs.serverUrl = server
+        prefs.reportToken = token
+        prefs.botWebhookUrl = webhook
+        prefs.reportMode = if (botMode) PrefsHelper.MODE_BOT else PrefsHelper.MODE_SERVER
+
+        if (!enabled) {
+            prefs.reportEnabled = false
+            ReportScheduler.cancel(this)
+            updateUploadStatus()
+            return true
+        }
+
+        if (person.isEmpty()) {
+            disableUpload(R.string.report_need_config)
+            return false
+        }
+        val target = if (botMode) webhook else server
+        if (botMode && webhook.isEmpty()) {
+            disableUpload(R.string.report_need_config_bot)
+            return false
+        }
+        if (!botMode && (server.isEmpty() || token.isEmpty())) {
+            disableUpload(R.string.report_need_config_server)
+            return false
+        }
+        if (!target.startsWith("https://") && !target.startsWith("http://")) {
+            disableUpload(R.string.report_url_invalid)
+            return false
+        }
+        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (!debuggable && !target.startsWith("https://")) {
+            disableUpload(R.string.report_https_required)
+            return false
+        }
+
+        prefs.reportEnabled = true
+        ReportScheduler.schedule(this)
+        updateUploadStatus()
+        if (!ReportScheduler.isExactAlarmAllowed(this)) {
+            showExactAlarmDialog()
+        }
+        return true
+    }
+
+    private fun disableUpload(messageRes: Int) {
+        prefs.reportEnabled = false
+        binding.switchUpload.isChecked = false
+        ReportScheduler.cancel(this)
+        updateUploadStatus()
+        Toast.makeText(this, messageRes, Toast.LENGTH_LONG).show()
+    }
+
+    private fun uploadNow() {
+        val person = binding.etPersonName.text?.toString()?.trim().orEmpty()
+        val botMode = binding.switchUseBot.isChecked
+        val webhook = binding.etBotWebhook.text?.toString()?.trim().orEmpty()
+        val server = binding.etServerUrl.text?.toString()?.trim()?.trimEnd('/').orEmpty()
+        val token = binding.etReportToken.text?.toString()?.trim().orEmpty()
+
+        if (person.isEmpty()) {
+            Toast.makeText(this, R.string.report_need_config, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (botMode && webhook.isEmpty()) {
+            Toast.makeText(this, R.string.report_need_config_bot, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!botMode && (server.isEmpty() || token.isEmpty())) {
+            Toast.makeText(this, R.string.report_need_config_server, Toast.LENGTH_LONG).show()
+            return
+        }
+        val target = if (botMode) webhook else server
+        if (!target.startsWith("https://") && !target.startsWith("http://")) {
+            Toast.makeText(this, R.string.report_url_invalid, Toast.LENGTH_LONG).show()
+            return
+        }
+        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (!debuggable && !target.startsWith("https://")) {
+            Toast.makeText(this, R.string.report_https_required, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        prefs.personName = person
+        prefs.serverUrl = server
+        prefs.reportToken = token
+        prefs.botWebhookUrl = webhook
+        prefs.reportMode = if (botMode) PrefsHelper.MODE_BOT else PrefsHelper.MODE_SERVER
+        ReportWorker.enqueueNow(this)
+        binding.tvUploadStatus.setText(R.string.report_uploading)
+    }
+
+    private fun updateUploadStatus() {
+        val base = if (prefs.reportEnabled) {
+            getString(R.string.report_status_enabled)
+        } else {
+            getString(R.string.report_status_disabled)
+        }
+        val last = prefs.lastReportStatus
+        binding.tvUploadStatus.text = if (last.isBlank()) {
+            base
+        } else {
+            base + "\n" + getString(R.string.report_status_last, last)
+        }
+    }
+
+    private fun showExactAlarmDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.report_exact_alarm_title)
+            .setMessage(R.string.report_exact_alarm_message)
+            .setPositiveButton(R.string.report_exact_alarm_go) { _, _ ->
+                runCatching {
+                    startActivity(ReportScheduler.exactAlarmSettingsIntent(this))
+                }
+            }
+            .setNegativeButton(R.string.close, null)
+            .show()
     }
 
     private fun checkPermissions() {

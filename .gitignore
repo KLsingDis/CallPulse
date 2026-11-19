@@ -13,3 +13,11 @@ app/keystore/*.keystore
 # IDE files
 .idea/
 *.iml
+
+# Companion server local state and secrets
+server/.venv/
+server/.env
+server/data/
+server/__pycache__/
+server/app/__pycache__/
+server/tests/__pycache__/

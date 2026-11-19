@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 仅 Debug 包允许 http://，方便局域网调试；Release 必须使用 HTTPS。 -->
+    <application android:usesCleartextTraffic="true" />
+
+</manifest>
