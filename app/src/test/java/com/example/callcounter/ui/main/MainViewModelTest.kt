@@ -8,9 +8,6 @@ import com.example.callcounter.data.prefs.UserSettings
 import com.example.callcounter.data.repo.StatsRepository
 import com.example.callcounter.domain.CallLogRules
 import com.example.callcounter.domain.StatsViewMode
-import java.time.Clock
-import java.time.LocalDate
-import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -25,6 +22,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModelTest {
@@ -143,6 +143,8 @@ class MainViewModelTest {
         override var onboardingSeen: Boolean = false
         override var remindedToday: Boolean = false
         override var lastDate: String = ""
+        override var callLogPermissionAsked: Boolean = false
+        override var notificationPermissionAsked: Boolean = false
 
         override fun resetDaily(date: String) {
             remindedToday = false

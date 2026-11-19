@@ -20,6 +20,8 @@ interface SettingsStore {
     var onboardingSeen: Boolean
     var remindedToday: Boolean
     var lastDate: String
+    var callLogPermissionAsked: Boolean
+    var notificationPermissionAsked: Boolean
 
     fun resetDaily(date: String)
 }
@@ -54,6 +56,18 @@ class PrefsSettingsStore(private val prefs: PrefsHelper) : SettingsStore {
         get() = prefs.lastDate
         set(value) {
             prefs.lastDate = value
+        }
+
+    override var callLogPermissionAsked: Boolean
+        get() = prefs.callLogPermissionAsked
+        set(value) {
+            prefs.callLogPermissionAsked = value
+        }
+
+    override var notificationPermissionAsked: Boolean
+        get() = prefs.notificationPermissionAsked
+        set(value) {
+            prefs.notificationPermissionAsked = value
         }
 
     override fun resetDaily(date: String) = prefs.resetDaily(date)

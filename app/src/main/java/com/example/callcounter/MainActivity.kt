@@ -1,8 +1,12 @@
 package com.example.callcounter
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -19,6 +23,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.callcounter.data.model.CallDayStats
 import com.example.callcounter.data.prefs.UserSettings
 import com.example.callcounter.databinding.ActivityMainBinding
+import com.example.callcounter.di.AppContainer
 import com.example.callcounter.domain.StatsViewMode
 import com.example.callcounter.ui.main.MainUiEvent
 import com.example.callcounter.ui.main.MainUiState
@@ -35,10 +40,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var notificationHelper: NotificationHelper
 
+    private val container: AppContainer by lazy { (application as CallPulseApp).container }
+
     private val viewModel: MainViewModel by viewModels {
         MainViewModel.factory(
-            repository = (application as CallPulseApp).container.statsRepository,
-            settingsStore = (application as CallPulseApp).container.settingsStore
+            repository = container.statsRepository,
+            settingsStore = container.settingsStore
         )
     }
 
@@ -48,15 +55,28 @@ class MainActivity : AppCompatActivity() {
     private val permissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
-        if (result.values.all { it }) {
+        if (result[Manifest.permission.READ_CALL_LOG] == true) {
             permissionDenied = false
+            requestNotificationPermissionIfNeeded()
             refreshStats()
         } else {
             permissionDenied = true
             Toast.makeText(this, R.string.permission_required, Toast.LENGTH_LONG).show()
             binding.tvStatus.setText(R.string.permission_denied)
+            if (settingsStore.callLogPermissionAsked &&
+                !shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG)
+            ) {
+                showPermissionSettingsDialog()
+            }
         }
     }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* 拒绝后不打断用户，达到目标时再引导去设置 */ }
+
+    private val settingsStore
+        get() = container.settingsStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -174,8 +194,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleEvent(event: MainUiEvent) {
         when (event) {
-            is MainUiEvent.TargetReached ->
-                notificationHelper.sendTargetReachedNotification(event.total)
+            is MainUiEvent.TargetReached -> {
+                if (!notificationHelper.sendTargetReachedNotification(event.total)) {
+                    showNotificationSettingsDialog()
+                }
+            }
             MainUiEvent.SettingsSaved ->
                 Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()
         }
@@ -263,11 +286,70 @@ class MainActivity : AppCompatActivity() {
 
     private fun checkPermissions() {
         if (hasCallLogPermission()) {
+            requestNotificationPermissionIfNeeded()
             refreshStats()
             return
         }
         binding.tvStatus.setText(R.string.permission_required)
+        when {
+            settingsStore.callLogPermissionAsked &&
+                !shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG) -> {
+                showPermissionSettingsDialog()
+            }
+            settingsStore.callLogPermissionAsked -> showPermissionRationaleDialog()
+            else -> requestCallLogPermission()
+        }
+    }
+
+    private fun requestCallLogPermission() {
+        settingsStore.callLogPermissionAsked = true
         permissionsLauncher.launch(arrayOf(Manifest.permission.READ_CALL_LOG))
+    }
+
+    private fun showPermissionRationaleDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.permission_rationale_title)
+            .setMessage(R.string.permission_rationale_message)
+            .setPositiveButton(R.string.continue_label) { _, _ -> requestCallLogPermission() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showPermissionSettingsDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.permission_rationale_title)
+            .setMessage(R.string.permission_settings_message)
+            .setPositiveButton(R.string.go_to_settings) { _, _ ->
+                startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", packageName, null)
+                    )
+                )
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (hasNotificationPermission() || settingsStore.notificationPermissionAsked) return
+        settingsStore.notificationPermissionAsked = true
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun showNotificationSettingsDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.notification_rationale_title)
+            .setMessage(R.string.notification_settings_message)
+            .setPositiveButton(R.string.go_to_settings) { _, _ ->
+                startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                )
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun refreshStats() {
@@ -283,4 +365,11 @@ class MainActivity : AppCompatActivity() {
         this,
         Manifest.permission.READ_CALL_LOG
     ) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
 }
