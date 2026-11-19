@@ -82,10 +82,6 @@
         <item name="android:textColor">@color/on_surface</item>
     </style>
 
-    <style name="TextAppearance.CallCounter.HeadlineLarge" parent="TextAppearance.Material3.HeadlineLarge">
-        <item name="android:textColor">@color/on_surface</item>
-    </style>
-
     <style name="TextAppearance.CallCounter.HeadlineMedium" parent="TextAppearance.Material3.HeadlineMedium">
         <item name="android:textColor">@color/on_surface</item>
     </style>
@@ -96,10 +92,6 @@
 
     <style name="TextAppearance.CallCounter.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
         <item name="android:textColor">@color/on_surface_variant</item>
-    </style>
-
-    <style name="TextAppearance.CallCounter.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
-        <item name="android:textColor">@color/on_surface</item>
     </style>
 
     <style name="TextAppearance.CallCounter.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
