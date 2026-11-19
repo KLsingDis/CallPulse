@@ -91,6 +91,7 @@ app/src/main/java/com/example/callcounter/
 
 ```bash
 ./gradlew :app:testDebugUnitTest
+./gradlew :app:ktlintCheck :app:lintDebug
 ```
 
 > Windows 下如果工程路径包含中文，Gradle 8.4 的测试 worker 可能报 `ClassNotFoundException`；
@@ -103,7 +104,31 @@ app/src/main/java/com/example/callcounter/
 - **新增页面**：沿用 `ui/<feature>` + `MainViewModel` 的 State/Event 模式；跨页面共享逻辑放 `domain`，不要互相引用 ViewModel。
 - **接入上报/WorkManager**：见 `docs/team-upload/03-Android端设计.md`；网络与队列应作为新的 `data/repo`，复用 `domain` 的口径。
 
-## 7. 当前取舍
+## 7. 权限与通知
+
+权限是 Android 平台关注点，全部留在 `MainActivity`；ViewModel 不接受也不返回权限状态。
+
+| 权限 | 请求时机 | 拒绝后的处理 |
+| --- | --- | --- |
+| `READ_CALL_LOG` | 首次引导后、进入应用时 | 先弹说明二次请求；永久拒绝时跳转应用详情设置页 |
+| `POST_NOTIFICATIONS`（API 33+） | 通话记录权限授予后，仅请求一次 | 不阻塞统计；达到目标时弹「去设置」跳转通知设置 |
+
+- 是否请求过记录在 `SettingsStore.callLogPermissionAsked` / `notificationPermissionAsked`，避免每次启动重复弹窗。
+- 通知发送失败（系统级关闭）时 `NotificationHelper.sendTargetReachedNotification` 返回 `false`，由 Activity 引导用户。
+- 目标达成事件由 ViewModel 通过 `MainUiEvent.TargetReached` 发出，每天只发一次（`remindedToday`）。
+
+## 8. 工程设施
+
+| 项 | 位置 | 说明 |
+| --- | --- | --- |
+| 依赖版本 | `gradle/libs.versions.toml` | 新增依赖先登记版本目录 |
+| 代码风格 | `:app:ktlintCheck` | ktlint 11.6.1，CI 与本地同一套规则 |
+| 静态检查 | `:app:lintDebug` | lint 错误会阻断 CI |
+| Release 构建 | `app/proguard-rules.pro` | 已开启 R8 + 资源压缩，保留行号 |
+| CI | `.workflow/android-ci.yml`、`.github/workflows/android-ci.yml` | Gitee Go 与 GitHub Actions 二选一或同时使用 |
+| 真机回归 | `docs/manual-test-checklist.md` | 权限、旋转、深浅色、中英文、Release 包 |
+
+## 9. 当前取舍
 
 - 使用手写 `AppContainer` 而非 Hilt：依赖只有一个仓库和一个设置存储，引入 DI 框架收益不足。
 - 未引入 Room/协程 Flow 数据流：CallLog 是系统只读数据，每次刷新重新查询即可，避免缓存一致性问题。

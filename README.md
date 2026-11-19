@@ -24,7 +24,7 @@ CallPulse 是一款轻量的 Android 通话统计应用，支持日、周、月�
 - Uses the standard Android Call Log provider
 - Build-verified and checked on Xiaomi dark mode; other vendor devices use standard Android APIs but require device-specific validation
 
-The app requires `READ_CALL_LOG` to read call history. Android 13 and above may also require `POST_NOTIFICATIONS` for target reminders. Vendor permission managers may require these permissions to be enabled manually.
+The app requires `READ_CALL_LOG` to read call history. Android 13 and above also asks for `POST_NOTIFICATIONS` so the daily target reminder works; if notifications stay disabled, reaching the target opens the system notification settings. If call log permission is permanently denied, the app opens the app settings page instead of asking again. Vendor permission managers may require these permissions to be enabled manually.
 
 The default UI is Chinese. When the device's preferred language is English, Android automatically loads the English resources. Other languages fall back to Chinese until a dedicated translation is added.
 
@@ -50,7 +50,7 @@ On Windows:
 
 The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
-The wrapper downloads Gradle 8.4 on first use. If the machine cannot reach `services.gradle.org`, use a locally installed Gradle 8.4 or the optional `tools/` directory instead:
+The wrapper downloads Gradle 8.4 on first use from the Tencent Cloud mirror (`mirrors.cloud.tencent.com`) configured in `gradle/wrapper/gradle-wrapper.properties`, which is reachable from mainland China. To use the official distribution instead, replace `distributionUrl` with `https://services.gradle.org/distributions/gradle-8.4-bin.zip`. If the machine cannot use the wrapper at all, a local Gradle 8.4 or the optional `tools/` directory works too:
 
 ```powershell
 .\tools\gradle-8.4\bin\gradle.bat :app:assembleDebug
@@ -68,9 +68,22 @@ Unit tests cover the statistics rules (filtering, deduplication, week/month boun
 
 The report is written to `app/build/reports/tests/testDebugUnitTest/index.html`.
 
-CI (`.github/workflows/android-ci.yml`) runs unit tests, `lintDebug`, and `assembleDebug` for every push and pull request.
+Code style and static analysis:
+
+```bash
+./gradlew :app:ktlintCheck :app:lintDebug
+```
+
+CI runs unit tests, ktlint, lint, and a debug build for every push and pull request:
+
+- `.workflow/android-ci.yml` — Gitee Go pipeline (enable it in the repository's Pipeline page first; it installs the Android SDK on the build image)
+- `.github/workflows/android-ci.yml` — GitHub Actions, for a GitHub mirror of the repository
+
+Dependency versions live in `gradle/libs.versions.toml`. Release builds enable R8 and resource shrinking; keep rules are in `app/proguard-rules.pro`.
 
 > On Windows, if the checkout path contains non-ASCII characters, Gradle 8.4's test worker may fail with `ClassNotFoundException`. Map the drive to an ASCII path first, for example `subst X: "E:\代码块"`, then run Gradle from `X:\call-pulse`.
+
+Manual device checks are listed in [docs/manual-test-checklist.md](docs/manual-test-checklist.md).
 
 ## Version Management
 

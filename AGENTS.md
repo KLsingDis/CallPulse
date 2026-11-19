@@ -8,10 +8,12 @@
 
 - 使用 JDK 17、Android SDK API 34；Gradle 通过仓库自带 wrapper（8.4）或本地 `tools/gradle-8.4`（`tools/` 不提交到远端）。
 - 构建 Debug APK：`gradlew.bat :app:assembleDebug`。
-- 单元测试：`gradlew.bat :app:testDebugUnitTest`；静态检查：`gradlew.bat :app:lintDebug`。
+- 单元测试：`gradlew.bat :app:testDebugUnitTest`；静态检查：`gradlew.bat :app:lintDebug :app:ktlintCheck`。
 - APK 输出在 `app/build/outputs/apk/debug/app-debug.apk`。
 - Windows 路径含中文时，测试 worker 可能报 `ClassNotFoundException`，先用 `subst X: <仓库盘符>` 映射再用 `X:\call-pulse` 执行。
-- CI 配置：`.github/workflows/android-ci.yml`（单测 + lint + assembleDebug）。
+- CI：`.workflow/android-ci.yml`（Gitee Go，需在仓库流水线页启用）与 `.github/workflows/android-ci.yml`（GitHub 镜像）；两者都跑单测 + lint + assembleDebug。
+- 依赖版本统一在 `gradle/libs.versions.toml`；Release 已开启 R8 与资源压缩，规则在 `app/proguard-rules.pro`。
+- 真机回归清单：`docs/manual-test-checklist.md`。
 
 ## 技术栈
 
@@ -43,5 +45,6 @@
 - 当前版本：`1.2.0`，`versionCode=3`。
 - 已实现日/周/月切换、周/月按天明细、每日目标和通话记录权限处理。
 - 已完成 MVVM 分层重构：ViewModel + Repository + 纯领域逻辑 + 手写依赖容器，20 个 JVM 单元测试覆盖过滤、去重、周期边界与状态事件。
-- 构建验证：`assembleDebug`、`testDebugUnitTest`、`lintDebug` 均通过。
+- 已补齐 Android 13+ 通知权限、永久拒绝权限后的系统设置引导，以及 lint/ktlint 与 R8 Release 构建。
+- 构建验证：`assembleDebug`、`assembleRelease`（R8）、`testDebugUnitTest`、`lintDebug`、`ktlintCheck` 均通过。
 - 后续可选：桌面 Widget、CSV/Excel 导出、自定义黑名单；上报功能见 `docs/team-upload/`。
