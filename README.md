@@ -101,12 +101,21 @@ Increment `app.versionCode` for every release and update `app.versionName` at th
 Signing credentials are never stored in the repository. Provide these environment variables when building a release:
 
 ```text
+GITEE_TOKEN
 RELEASE_STORE_PASSWORD
 RELEASE_KEY_ALIAS
 RELEASE_KEY_PASSWORD
 ```
 
-The local keystore is ignored by Git and must be backed up securely outside the repository.
+To avoid putting secrets in shell history or chat, run the helper script and enter the values at the prompts:
+
+```powershell
+.\scripts\set-release-env.ps1
+```
+
+It writes them as user-level environment variables, so restart the terminal (and OpenCode) afterwards.
+
+The local keystore is ignored by Git and must be backed up securely outside the repository. It belongs at `app/keystore/release.keystore`.
 
 ## Publishing an APK
 
@@ -119,7 +128,7 @@ Every release should publish a signed APK as a Gitee Release asset. Do not commi
 $env:RELEASE_STORE_PASSWORD = "your-keystore-password"
 $env:RELEASE_KEY_ALIAS = "your-key-alias"
 $env:RELEASE_KEY_PASSWORD = "your-key-password"
-.\tools\gradle-8.4\bin\gradle.bat :app:assembleRelease
+.\gradlew.bat :app:assembleRelease
 ```
 
 3. Verify the APK at `app/build/outputs/apk/release/app-release.apk` and confirm that its version matches `gradle.properties`.
