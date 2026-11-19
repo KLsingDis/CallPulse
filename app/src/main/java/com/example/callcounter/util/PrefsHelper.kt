@@ -2,6 +2,7 @@ package com.example.callcounter.util
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.callcounter.data.prefs.UserSettings
 
 class PrefsHelper(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -15,8 +16,8 @@ class PrefsHelper(context: Context) {
         private const val KEY_LAST_DATE = "last_date"
         private const val KEY_ONBOARDING_SEEN = "onboarding_seen"
 
-        const val DEFAULT_TARGET = 50
-        const val DEFAULT_DEDUP_MINUTES = 5
+        const val DEFAULT_TARGET = UserSettings.DEFAULT_TARGET
+        const val DEFAULT_DEDUP_MINUTES = UserSettings.DEFAULT_DEDUP_MINUTES
     }
 
     var targetCount: Int

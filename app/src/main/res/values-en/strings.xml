@@ -26,6 +26,7 @@
     <string name="channel_desc">Reminder when the daily target is reached</string>
     <string name="permission_denied">Permission not granted</string>
     <string name="settings_saved">Settings saved</string>
+    <string name="settings_title">Statistics Settings</string>
     <string name="target_progress">Target: %1$d / %2$d</string>
     <string name="updated_today">Updated through %1$s</string>
     <string name="updated_week">Updated for this week (Monday through today)</string>
