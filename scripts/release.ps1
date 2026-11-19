@@ -63,9 +63,17 @@ if (git tag --list $tag) {
     throw "Git tag already exists: $tag"
 }
 
-$gradle = Join-Path $repoRoot "tools/gradle-8.4/bin/gradle.bat"
+$gradle = Join-Path $repoRoot "gradlew.bat"
+if (-not (Test-Path $gradle)) {
+    $gradle = Join-Path $repoRoot "tools/gradle-8.4/bin/gradle.bat"
+}
 if (-not (Test-Path $gradle)) {
     $gradle = "gradle"
+}
+
+$keystore = Join-Path $repoRoot "app/keystore/release.keystore"
+if (-not (Test-Path $keystore)) {
+    throw "Release keystore not found: $keystore. Restore it from a secure backup before releasing."
 }
 
 Require-Environment "RELEASE_STORE_PASSWORD" | Out-Null
