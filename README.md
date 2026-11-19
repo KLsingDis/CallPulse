@@ -39,18 +39,38 @@ Requirements:
 Build a debug APK:
 
 ```bash
-./tools/gradle-8.4/bin/gradle :app:assembleDebug
+./gradlew :app:assembleDebug
 ```
 
 On Windows:
 
 ```powershell
-.\tools\gradle-8.4\bin\gradle.bat :app:assembleDebug
+.\gradlew.bat :app:assembleDebug
 ```
 
 The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
+The wrapper downloads Gradle 8.4 on first use. If the machine cannot reach `services.gradle.org`, use a locally installed Gradle 8.4 or the optional `tools/` directory instead:
+
+```powershell
+.\tools\gradle-8.4\bin\gradle.bat :app:assembleDebug
+```
+
 The local `tools/` directory is optional and is intentionally excluded from version control. Use a locally installed JDK, Android SDK, and Gradle when those tools are not present.
+
+## Testing
+
+Unit tests cover the statistics rules (filtering, deduplication, week/month boundaries), the repository period calculation, and the ViewModel state/event flow.
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
+
+The report is written to `app/build/reports/tests/testDebugUnitTest/index.html`.
+
+CI (`.github/workflows/android-ci.yml`) runs unit tests, `lintDebug`, and `assembleDebug` for every push and pull request.
+
+> On Windows, if the checkout path contains non-ASCII characters, Gradle 8.4's test worker may fail with `ClassNotFoundException`. Map the drive to an ASCII path first, for example `subst X: "E:\代码块"`, then run Gradle from `X:\call-pulse`.
 
 ## Version Management
 
@@ -119,18 +139,31 @@ Use `-SkipGitee -SkipPush` for a local release-build test. The script refuses to
 
 ## Project Layout
 
+The app follows a small MVVM layering; see [docs/architecture.md](docs/architecture.md) for the dependency rules and extension guide.
+
 ```text
 app/src/main/java/com/example/callcounter/
-├── MainActivity.kt
-├── data/model/
-│   ├── CallDayStats.kt
-│   ├── CallLogItem.kt
-│   ├── CallStats.kt
-│   └── PeriodStats.kt
+├── CallPulseApp.kt               # Application + dependency container
+├── MainActivity.kt               # view layer: render state, permissions, notifications
+├── di/AppContainer.kt
+├── domain/                       # pure statistics rules, no Android dependencies
+│   ├── CallLogProcessor.kt
+│   ├── CallLogRules.kt
+│   ├── StatsPeriods.kt
+│   └── StatsViewMode.kt
+├── data/
+│   ├── model/
+│   ├── prefs/                    # settings abstraction
+│   ├── repo/                     # StatsRepository
+│   └── source/                   # CallLog provider query
+├── ui/main/
+│   ├── MainUiState.kt
+│   ├── MainUiEvent.kt
+│   └── MainViewModel.kt
 └── util/
-    ├── CallLogHelper.kt
     ├── NotificationHelper.kt
     └── PrefsHelper.kt
+app/src/test/java/com/example/callcounter/   # JVM unit tests
 ```
 
 ## Privacy
@@ -142,4 +175,4 @@ CallPulse reads call history locally and does not upload call records or persona
 - Home screen widget
 - CSV/Excel export
 - Custom blacklist
-- Automated unit tests for date boundaries and deduplication rules
+- Instrumented UI tests for permission and rotation flows

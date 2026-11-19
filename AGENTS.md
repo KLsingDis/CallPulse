@@ -6,9 +6,12 @@
 
 ## 如何运行
 
-- 使用 JDK 17、Android SDK API 34 和本地 `tools/gradle-8.4`（`tools/` 不提交到远端）。
-- 构建 Debug APK：`tools/gradle-8.4/bin/gradle.bat :app:assembleDebug`。
+- 使用 JDK 17、Android SDK API 34；Gradle 通过仓库自带 wrapper（8.4）或本地 `tools/gradle-8.4`（`tools/` 不提交到远端）。
+- 构建 Debug APK：`gradlew.bat :app:assembleDebug`。
+- 单元测试：`gradlew.bat :app:testDebugUnitTest`；静态检查：`gradlew.bat :app:lintDebug`。
 - APK 输出在 `app/build/outputs/apk/debug/app-debug.apk`。
+- Windows 路径含中文时，测试 worker 可能报 `ClassNotFoundException`，先用 `subst X: <仓库盘符>` 映射再用 `X:\call-pulse` 执行。
+- CI 配置：`.github/workflows/android-ci.yml`（单测 + lint + assembleDebug）。
 
 ## 技术栈
 
@@ -18,19 +21,27 @@
 
 ## 目录与约定
 
-- 页面入口：`app/src/main/java/com/example/callcounter/MainActivity.kt`
-- 通话查询、过滤、去重和周期聚合：`util/CallLogHelper.kt`
-- 统计模型：`data/model/`
+架构为 MVVM 分层，依赖只能 `ui → data/domain`，`domain` 不依赖 Android。详见 `docs/architecture.md`。
+
+- 页面入口（只做渲染/权限/通知）：`app/src/main/java/com/example/callcounter/MainActivity.kt`
+- 状态与事件：`ui/main/MainViewModel.kt`、`MainUiState.kt`、`MainUiEvent.kt`
+- 统计口径与纯函数：`domain/CallLogRules.kt`、`domain/CallLogProcessor.kt`、`domain/StatsPeriods.kt`
+- 通话查询：`data/source/CallLogSource.kt`；统计聚合：`data/repo/StatsRepository.kt`
+- 设置抽象：`data/prefs/SettingsStore.kt`（`util/PrefsHelper.kt` 仅作存储实现）
+- 依赖装配：`di/AppContainer.kt` + `CallPulseApp.kt`
+- 统计模型：`data/model/`；单元测试：`app/src/test/java/com/example/callcounter/`
 - 布局与字符串资源：`app/src/main/res/`
 - 版本号只在根目录 `gradle.properties` 的 `app.versionCode` 和 `app.versionName` 中维护。
 - Release 签名密码只通过环境变量提供，不得写入 Gradle 文件或提交到远端。
 - 新版本安装包作为 Gitee Release asset 上传，不提交 APK 到源码仓库；发布前必须同步递增版本号并构建签名 Release APK。
 - 自动发版入口：`scripts/release.ps1`；要求显式传入 `-VersionName` 和 `-VersionCode`，并使用 `GITEE_TOKEN` 与 Release 签名环境变量。
 - 统计必须沿用短号过滤和去重配置；周从周一开始，月从当月 1 日开始。
+- 禁止在 Activity/布局层计算统计；改口径必须同步更新 `CallLogProcessorTest`、`StatsPeriodsTest` 和 `docs/architecture.md`。
 
 ## 当前状态与下一步
 
-- 当前版本：`1.1.0`，`versionCode=2`。
+- 当前版本：`1.2.0`，`versionCode=3`。
 - 已实现日/周/月切换、周/月按天明细、每日目标和通话记录权限处理。
-- 构建验证：`assembleDebug` 已通过。
-- 后续可选：桌面 Widget、CSV/Excel 导出、自定义黑名单。
+- 已完成 MVVM 分层重构：ViewModel + Repository + 纯领域逻辑 + 手写依赖容器，20 个 JVM 单元测试覆盖过滤、去重、周期边界与状态事件。
+- 构建验证：`assembleDebug`、`testDebugUnitTest`、`lintDebug` 均通过。
+- 后续可选：桌面 Widget、CSV/Excel 导出、自定义黑名单；上报功能见 `docs/team-upload/`。
