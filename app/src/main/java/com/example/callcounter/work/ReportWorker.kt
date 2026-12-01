@@ -19,6 +19,7 @@ import com.example.callcounter.R
 import com.example.callcounter.data.model.CallStats
 import com.example.callcounter.data.model.ReportPayload
 import com.example.callcounter.domain.CallLogRules
+import com.example.callcounter.domain.ReportSlots
 import com.example.callcounter.domain.StatsViewMode
 import com.example.callcounter.net.ReportClient
 import com.example.callcounter.net.SendResult
@@ -41,19 +42,27 @@ class ReportWorker(
         const val UNIQUE_NAME = "callpulse_daily_report"
         const val TAG = "callpulse_report"
         private const val KEY_MANUAL = "manual"
+        private const val KEY_SLOT = "slot"
         private val runLock = Mutex()
 
         fun enqueueNow(context: Context) {
-            enqueue(context, manual = true)
+            enqueue(context, manual = true, slot = "")
         }
 
-        fun enqueueAutomatic(context: Context) {
-            enqueue(context, manual = false)
+        /**
+         * 自动上报。
+         *
+         * `slot` 参与唯一工作名（2026-12-01 修）：原来 `UNIQUE_NAME` 是固定值 +
+         * `ExistingWorkPolicy.REPLACE`，两个时隙前后脚触发时，后一个会**取消掉**
+         * 还没跑完的前一个，导致 10:30 的数据直接丢失。
+         */
+        fun enqueueAutomatic(context: Context, slot: String) {
+            enqueue(context, manual = false, slot = slot)
         }
 
-        private fun enqueue(context: Context, manual: Boolean) {
+        private fun enqueue(context: Context, manual: Boolean, slot: String) {
             val request = OneTimeWorkRequestBuilder<ReportWorker>()
-                .setInputData(workDataOf(KEY_MANUAL to manual))
+                .setInputData(workDataOf(KEY_MANUAL to manual, KEY_SLOT to slot))
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -66,8 +75,9 @@ class ReportWorker(
                 )
                 .addTag(TAG)
                 .build()
+            val name = if (slot.isBlank()) UNIQUE_NAME else "$UNIQUE_NAME:$slot"
             WorkManager.getInstance(context).enqueueUniqueWork(
-                UNIQUE_NAME,
+                name,
                 ExistingWorkPolicy.REPLACE,
                 request
             )
@@ -82,6 +92,7 @@ class ReportWorker(
         val context = applicationContext
         val prefs = PrefsHelper(context)
         val manual = inputData.getBoolean(KEY_MANUAL, false)
+        val slot = inputData.getString(KEY_SLOT).orEmpty()
 
         if (!manual && !prefs.reportEnabled) {
             return Result.success()
@@ -106,9 +117,13 @@ class ReportWorker(
             return Result.failure()
         }
 
-        val stats = loadTodayStats(context)
+        val stats = loadTodayStats(context, prefs)
         val now = Date()
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
+        // 工作时段：只在「仅统计工作时段」开启时随包上报，服务端据此解释这批数字
+        val onlyWorkHours = prefs.onlyWorkHours
+        val (windowStartMin, windowEndMin) =
+            ReportSlots.parseWindow(prefs.workStart, prefs.workEnd)
         val payload = ReportPayload(
             person = prefs.personName.trim(),
             date = date,
@@ -122,7 +137,10 @@ class ReportWorker(
             reportedAt = SimpleDateFormat(
                 "yyyy-MM-dd'T'HH:mm:ssXXX",
                 Locale.US
-            ).format(now)
+            ).format(now),
+            slot = slot,
+            windowStart = if (onlyWorkHours) ReportSlots.format(windowStartMin) else "",
+            windowEnd = if (onlyWorkHours) ReportSlots.format(windowEndMin) else ""
         )
 
         // 先把离线积压的旧日期补发，再发今天。今天的记录不重复补发。
@@ -165,17 +183,26 @@ class ReportWorker(
         return retryOrFail()
     }
 
-    private suspend fun loadTodayStats(context: Context): CallStats = runCatching {
-        val container = (context.applicationContext as CallPulseApp).container
-        val settings = container.settingsStore.settings
-        container.statsRepository.loadReport(
-            mode = StatsViewMode.DAY,
-            rules = CallLogRules(
-                dedupMinutes = settings.dedupMinutes,
-                filterShortNumbers = settings.filterShortNumbers
-            )
-        ).summary
-    }.getOrElse { CallStats() }
+    private suspend fun loadTodayStats(context: Context, prefs: PrefsHelper): CallStats =
+        runCatching {
+            val container = (context.applicationContext as CallPulseApp).container
+            val settings = container.settingsStore.settings
+            // 时间窗：只在「仅统计工作时段」开启时生效，关掉即退化为全天口径
+            val window = if (prefs.onlyWorkHours) {
+                ReportSlots.parseWindow(prefs.workStart, prefs.workEnd)
+            } else {
+                null
+            }
+            container.statsRepository.loadReport(
+                mode = StatsViewMode.DAY,
+                rules = CallLogRules(
+                    dedupMinutes = settings.dedupMinutes,
+                    filterShortNumbers = settings.filterShortNumbers,
+                    windowStartMinuteOfDay = window?.first,
+                    windowEndMinuteOfDay = window?.second
+                )
+            ).summary
+        }.getOrElse { CallStats() }
 
     private fun retryOrFail(): Result {
         return if (runAttemptCount < 3) Result.retry() else Result.failure()

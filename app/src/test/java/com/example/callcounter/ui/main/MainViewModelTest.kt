@@ -145,6 +145,8 @@ class MainViewModelTest {
         override var lastDate: String = ""
         override var callLogPermissionAsked: Boolean = false
         override var notificationPermissionAsked: Boolean = false
+        // 默认 null = 全天口径；需要验证工作时段时在用例里赋 Pair
+        override var reportWindow: Pair<Int, Int>? = null
 
         override fun resetDaily(date: String) {
             remindedToday = false

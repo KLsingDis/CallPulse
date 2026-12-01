@@ -62,7 +62,15 @@ class MainViewModel(
             _state.update { it.copy(loading = true) }
             val mode = _state.value.mode
             val settings = settingsStore.settings
-            runCatching { repository.loadReport(mode, settings.toRules()) }
+            // 界面数字必须与上报口径一致：时段开着就按工作时段统计，
+            // 否则卡片显示全天数、上报的却是工作时段数，用户会以为少算了。
+            val window = settingsStore.reportWindow
+            runCatching {
+                repository.loadReport(
+                    mode,
+                    settings.toRules(window?.first, window?.second)
+                )
+            }
                 .onSuccess { report ->
                     val total = report.summary.total
                     _state.update {
@@ -125,6 +133,21 @@ class MainViewModel(
     private fun UserSettings.toRules() = CallLogRules(
         dedupMinutes = dedupMinutes,
         filterShortNumbers = filterShortNumbers
+    )
+
+    /**
+     * 统计口径的时段参数由 PrefsHelper 提供（不是 UserSettings）：
+     * 时段属于「上报配置」而非「统计偏好」，两者在设置页也分属不同区块。
+     * 这样界面上的数字与实际上报的数字始终一致。
+     */
+    private fun UserSettings.toRules(
+        windowStart: Int?,
+        windowEnd: Int?
+    ) = CallLogRules(
+        dedupMinutes = dedupMinutes,
+        filterShortNumbers = filterShortNumbers,
+        windowStartMinuteOfDay = windowStart,
+        windowEndMinuteOfDay = windowEnd
     )
 
     companion object {
