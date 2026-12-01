@@ -52,7 +52,7 @@
     <string name="report_title">Feishu Upload</string>
     <string name="report_enabled">Upload daily at 18:30</string>
     <string name="report_use_bot">Send through a Feishu group bot (no server URL in the app)</string>
-    <string name="report_person_hint">Name (must match the Feishu sheet)</string>
+    <string name="report_person_hint">Account (Work Phone)</string>
     <string name="report_server_hint">Server URL (https://...)</string>
     <string name="report_token_hint">Upload token</string>
     <string name="report_bot_webhook_hint">Feishu group-bot webhook URL</string>
@@ -66,9 +66,9 @@
     <string name="report_status_failed">Upload failed: %1$s</string>
     <string name="report_status_pending_suffix"> (%1$d pending)</string>
     <string name="report_status_failed_queued">Upload failed: %1$s (queued for retry)</string>
-    <string name="report_need_config">Fill in the name and upload method</string>
-    <string name="report_need_config_bot">Fill in the name and group-bot webhook URL</string>
-    <string name="report_need_config_server">Fill in the name, server URL, and token</string>
+    <string name="report_need_config">Fill in the account (work phone) and upload method</string>
+    <string name="report_need_config_bot">Fill in the account (work phone) and group-bot webhook URL</string>
+    <string name="report_need_config_server">Fill in the account (work phone), server URL, and token</string>
     <string name="report_url_invalid">Upload URL must start with https:// or http://</string>
     <string name="report_https_required">Release builds require an https:// URL</string>
     <string name="report_uploading">Uploading…</string>

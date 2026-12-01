@@ -59,6 +59,7 @@ class MainActivity : AppCompatActivity() {
 
     private var lastRenderedDaily: List<CallDayStats> = emptyList()
     private var permissionDenied = false
+    private var lastAutoSyncAttemptMs = 0L
 
     private val permissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -115,7 +116,25 @@ class MainActivity : AppCompatActivity() {
         // 每次回到前台重排一次是幂等的（schedule 内部先 cancel 再 set）。
         if (prefs.reportEnabled) {
             ReportScheduler.schedule(this)
+            maybeAutoSyncOnResume()
         }
+    }
+
+    private fun maybeAutoSyncOnResume() {
+        val person = prefs.personName.trim()
+        if (person.isEmpty()) return
+        val botMode = prefs.reportMode == PrefsHelper.MODE_BOT
+        if (botMode && prefs.botWebhookUrl.isBlank()) return
+        if (!botMode && (prefs.serverUrl.isBlank() || prefs.reportToken.isBlank())) return
+        if (!hasCallLogPermission()) return
+
+        val now = System.currentTimeMillis()
+        val cooldownMs = 30 * 60 * 1000L
+        if (now - prefs.lastReportTime < cooldownMs || now - lastAutoSyncAttemptMs < cooldownMs) {
+            return
+        }
+        lastAutoSyncAttemptMs = now
+        ReportWorker.enqueueNow(this)
     }
 
     private fun initViews() {

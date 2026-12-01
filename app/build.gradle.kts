@@ -24,16 +24,34 @@ android {
         versionName = appVersionName
     }
 
+    val releaseKeystoreFile = listOfNotNull(
+        System.getenv("RELEASE_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }?.let(::file),
+        file("keystore/release.keystore"),
+        file("${System.getProperty("user.home")}/.callpulse/release-callpulse.keystore")
+    ).firstOrNull { it.isFile } ?: file("keystore/release.keystore")
+    val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD").orEmpty()
+    val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS").orEmpty()
+    val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD").orEmpty()
+    val hasUnifiedSigning = releaseKeystoreFile.isFile &&
+        releaseStorePassword.isNotBlank() &&
+        releaseKeyAlias.isNotBlank() &&
+        releaseKeyPassword.isNotBlank()
+
     signingConfigs {
         create("release") {
-            storeFile = file("keystore/release.keystore")
-            storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: ""
-            keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: ""
-            keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: ""
+            storeFile = releaseKeystoreFile
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
         }
     }
 
     buildTypes {
+        debug {
+            if (hasUnifiedSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -71,4 +89,5 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.org.json)
 }

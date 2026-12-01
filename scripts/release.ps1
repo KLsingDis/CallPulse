@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
@@ -71,9 +71,14 @@ if (-not (Test-Path $gradle)) {
     $gradle = "gradle"
 }
 
-$keystore = Join-Path $repoRoot "app/keystore/release.keystore"
-if (-not (Test-Path $keystore)) {
-    throw "Release keystore not found: $keystore. Restore it from a secure backup before releasing."
+$keystoreCandidates = @(
+    $env:RELEASE_KEYSTORE_PATH,
+    (Join-Path $repoRoot "app/keystore/release.keystore"),
+    (Join-Path $env:USERPROFILE ".callpulse/release-callpulse.keystore")
+) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+$keystore = $keystoreCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $keystore) {
+    throw "Release keystore not found. Checked: $($keystoreCandidates -join ', '). Restore it from backup before releasing."
 }
 
 Require-Environment "RELEASE_STORE_PASSWORD" | Out-Null

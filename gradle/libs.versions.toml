@@ -9,6 +9,7 @@ activity = "1.8.2"
 lifecycle = "2.7.0"
 junit = "4.13.2"
 coroutinesTest = "1.7.3"
+orgJson = "20231013"
 work = "2.9.0"
 ktlint = "11.6.1"
 
@@ -22,6 +23,7 @@ androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtim
 androidx-lifecycle-viewmodel-ktx = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutinesTest" }
+org-json = { module = "org.json:json", version.ref = "orgJson" }
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 
 [plugins]

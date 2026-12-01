@@ -37,6 +37,8 @@ class PrefsHelper(context: Context) {
 
         const val MODE_SERVER = "server"
         const val MODE_BOT = "bot"
+        const val DEFAULT_SERVER_URL = "https://www.jzpd.cloud"
+        const val DEFAULT_REPORT_TOKEN = "pk_d73976872c45bd19926a9ea46ad2c5935d6a1f2aaa406f63"
         const val DEFAULT_TARGET = UserSettings.DEFAULT_TARGET
         const val DEFAULT_DEDUP_MINUTES = UserSettings.DEFAULT_DEDUP_MINUTES
     }
@@ -78,7 +80,7 @@ class PrefsHelper(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_REPORT_ENABLED, value).apply()
 
     var reportMode: String
-        get() = prefs.getString(KEY_REPORT_MODE, MODE_BOT) ?: MODE_BOT
+        get() = prefs.getString(KEY_REPORT_MODE, MODE_SERVER) ?: MODE_SERVER
         set(value) = prefs.edit().putString(KEY_REPORT_MODE, value).apply()
 
     var personName: String
@@ -86,11 +88,11 @@ class PrefsHelper(context: Context) {
         set(value) = prefs.edit().putString(KEY_PERSON_NAME, value).apply()
 
     var serverUrl: String
-        get() = prefs.getString(KEY_SERVER_URL, "") ?: ""
+        get() = prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
         set(value) = prefs.edit().putString(KEY_SERVER_URL, value).apply()
 
     var reportToken: String
-        get() = prefs.getString(KEY_REPORT_TOKEN, "") ?: ""
+        get() = prefs.getString(KEY_REPORT_TOKEN, DEFAULT_REPORT_TOKEN) ?: DEFAULT_REPORT_TOKEN
         set(value) = prefs.edit().putString(KEY_REPORT_TOKEN, value).apply()
 
     var botWebhookUrl: String

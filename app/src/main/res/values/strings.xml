@@ -50,7 +50,7 @@
     <string name="report_title">自动上报到飞书</string>
     <string name="report_enabled">自动上报</string>
     <string name="report_use_bot">通过飞书群机器人发送（App 无需服务器地址）</string>
-    <string name="report_person_hint">姓名（与飞书工作表名一致）</string>
+    <string name="report_person_hint">系统账号（工作手机号）</string>
     <string name="report_server_hint">服务器地址（https://...）</string>
     <string name="report_token_hint">上报令牌</string>
     <string name="report_bot_webhook_hint">飞书群机器人 webhook 地址</string>
@@ -64,9 +64,9 @@
     <string name="report_status_failed">上报失败：%1$s</string>
     <string name="report_status_pending_suffix">（另有 %1$d 条待补发）</string>
     <string name="report_status_failed_queued">上报失败：%1$s（已加入重试队列）</string>
-    <string name="report_need_config">请填写姓名和上报方式</string>
-    <string name="report_need_config_bot">请填写姓名和群机器人 webhook 地址</string>
-    <string name="report_need_config_server">请填写姓名、服务器地址和上报令牌</string>
+    <string name="report_need_config">请填写系统账号（工作手机号）和上报方式</string>
+    <string name="report_need_config_bot">请填写系统账号（工作手机号）和群机器人 webhook 地址</string>
+    <string name="report_need_config_server">请填写系统账号（工作手机号）、服务器地址和上报令牌</string>
     <string name="report_url_invalid">上报地址必须以 https:// 或 http:// 开头</string>
     <string name="report_https_required">正式版必须使用 https:// 地址</string>
     <string name="report_uploading">正在上报…</string>

@@ -82,7 +82,7 @@ object ReportClient {
                 return SendResult(false, parseError(response) ?: "HTTP $code")
             }
             if (!feishuWebhook) {
-                return SendResult(true, "HTTP $code")
+                return parseServerResponse(code, response)
             }
 
             val json = runCatching { JSONObject(response) }.getOrNull()
@@ -107,6 +107,38 @@ object ReportClient {
         } finally {
             connection?.disconnect()
         }
+    }
+
+    internal fun parseServerResponse(code: Int, response: String): SendResult {
+        val json = runCatching { JSONObject(response) }.getOrNull()
+            ?: return SendResult(true, "HTTP $code")
+
+        if (json.has("success") && !json.optBoolean("success", true)) {
+            val message = parseError(response) ?: "服务端拒绝上报"
+            return SendResult(false, message)
+        }
+        if (json.has("ok") && !json.optBoolean("ok", true)) {
+            val message = parseError(response) ?: "服务端拒绝上报"
+            return SendResult(false, message)
+        }
+
+        val unmatched = json.optJSONArray("unmatched")
+        if (unmatched != null && unmatched.length() > 0) {
+            val names = (0 until unmatched.length())
+                .mapNotNull { index -> unmatched.optString(index).takeIf { it.isNotBlank() } }
+            val label = if (names.isNotEmpty()) names.joinToString("、") else "当前账号"
+            return SendResult(false, "系统账号未匹配：$label")
+        }
+
+        val errors = json.optJSONArray("errors")
+        if (errors != null && errors.length() > 0) {
+            val firstError = errors.optJSONObject(0)?.optString("error")
+                ?.takeIf { it.isNotBlank() }
+                ?: "上报数据校验失败"
+            return SendResult(false, firstError)
+        }
+
+        return SendResult(true, "HTTP $code")
     }
 
     private fun parseError(body: String): String? {
