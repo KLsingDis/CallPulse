@@ -315,6 +315,9 @@ class MainActivity : AppCompatActivity() {
             lastRenderedDaily = emptyList()
             return
         }
+        binding.tvDetailTotalSum.text = state.summary.total.toString()
+        binding.tvDetailIncomingSum.text = state.summary.incoming.toString()
+        binding.tvDetailOutgoingSum.text = state.summary.outgoing.toString()
         if (state.daily == lastRenderedDaily) return
         lastRenderedDaily = state.daily
 
@@ -335,20 +338,32 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(12, 14, 12, 14)
         }
-        addCell(row, day.date, Gravity.START)
+        addCell(row, day.date, Gravity.START, weight = 1.4f, singleLine = true)
         addCell(row, day.total.toString(), Gravity.CENTER)
-        addCell(row, day.incoming.toString(), Gravity.CENTER)
-        addCell(row, day.outgoing.toString(), Gravity.CENTER)
+        addCell(row, day.incoming.toString(), Gravity.CENTER, colorRes = R.color.incoming_color)
+        addCell(row, day.outgoing.toString(), Gravity.CENTER, colorRes = R.color.outgoing_color)
         return row
     }
 
-    private fun addCell(row: LinearLayout, value: String, gravity: Int) {
+    private fun addCell(
+        row: LinearLayout,
+        value: String,
+        gravity: Int,
+        weight: Float = 1f,
+        colorRes: Int? = null,
+        singleLine: Boolean = false
+    ) {
         val cell = TextView(this).apply {
             text = value
             this.gravity = gravity
             setTextAppearance(R.style.TextAppearance_CallCounter_BodyMedium)
+            if (colorRes != null) setTextColor(getColor(colorRes))
+            maxLines = 1
+            if (singleLine) {
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
         }
-        row.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight))
     }
 
     private fun saveUploadSettings() {

@@ -7,7 +7,8 @@
     <string name="view_mode">统计周期</string>
     <string name="week_total">本周总通话</string>
     <string name="month_total">本月总通话</string>
-    <string name="period_details">明细</string>
+    <string name="period_details">通话明细统计</string>
+    <string name="period_total_row">周期累计</string>
     <string name="date">日期</string>
     <string name="total_short">总计</string>
     <string name="incoming">来电</string>
@@ -16,7 +17,13 @@
     <string name="save">保存</string>
     <string name="filter_short_number">过滤短号（&lt;7位）</string>
     <string name="dedup_minutes">去重时间（分钟）</string>
-    <string name="refresh">刷新统计</string>
+    <string name="refresh">刷新统计数据</string>
+    <string name="data_source_caption">数据来源：Android 本地通话记录</string>
+    <string name="calls_unit">次</string>
+    <string name="nav_overview">概览</string>
+    <string name="nav_calls">通话记录</string>
+    <string name="nav_analytics">指标分析</string>
+    <string name="nav_profile">我的</string>
     <string name="permission_required">需要通话记录权限才能统计</string>
     <string name="target_reached_title">今日通话目标达成</string>
     <plurals name="target_reached_msg">
