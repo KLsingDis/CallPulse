@@ -1,5 +1,6 @@
 package com.example.callcounter.data.prefs
 
+import com.example.callcounter.domain.ReportSlots
 import com.example.callcounter.util.PrefsHelper
 
 /** 用户可配置的统计口径。 */
@@ -22,6 +23,14 @@ interface SettingsStore {
     var lastDate: String
     var callLogPermissionAsked: Boolean
     var notificationPermissionAsked: Boolean
+
+    /**
+     * 统计时段（分钟数）；null = 不限（全天口径）。
+     *
+     * 放在这里而不是 [UserSettings]：时段属于「上报配置」，与统计偏好分属
+     * 设置页的两个区块，混进 UserSettings 会让两个区块的保存互相覆盖。
+     */
+    val reportWindow: Pair<Int, Int>?
 
     fun resetDaily(date: String)
 }
@@ -68,6 +77,13 @@ class PrefsSettingsStore(private val prefs: PrefsHelper) : SettingsStore {
         get() = prefs.notificationPermissionAsked
         set(value) {
             prefs.notificationPermissionAsked = value
+        }
+
+    override val reportWindow: Pair<Int, Int>?
+        get() {
+            if (!prefs.onlyWorkHours) return null
+            val (start, end) = ReportSlots.parseWindow(prefs.workStart, prefs.workEnd)
+            return start to end
         }
 
     override fun resetDaily(date: String) = prefs.resetDaily(date)

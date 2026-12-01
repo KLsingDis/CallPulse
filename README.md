@@ -15,7 +15,7 @@ CallPulse 是一款轻量的 Android 通话统计应用，支持日、周、月�
 - Light and dark theme support
 - English and Chinese UI with automatic system-language selection
 - First-launch onboarding guide, available again from the toolbar menu
-- Optional daily 18:30 Feishu upload of the outgoing call count
+- Optional multi-slot daily upload of the outgoing call count (configurable times and work window)
 - No background service unless the optional upload is enabled; no data upload by default
 
 ## Compatibility
@@ -149,6 +149,36 @@ $env:RELEASE_KEY_PASSWORD = "your-key-password"
 ```
 
 Use `-SkipGitee -SkipPush` for a local release-build test. The script refuses to run with uncommitted changes or an existing version tag.
+
+## Reporting Modes
+
+The app supports two delivery modes, chosen in settings:
+
+- **Server API (recommended)** — posts JSON to a SaaS endpoint you configure:
+  `POST {serverUrl}/api/v1/reports` with `Authorization: Bearer <token>`.
+  No Feishu credentials, no companion service. Each store only needs a server
+  address and a token, so the same APK can be handed to different stores.
+- **Feishu group bot (legacy)** — posts a text message to a custom group-bot
+  webhook. Kept for stores that only want a message in their own group; it is
+  a notification channel, not a data store.
+
+### Configurable schedule
+
+Both time-of-day and the statistics window are configurable per device,
+because the same APK is delivered to different stores:
+
+- `reportTimes` — comma-separated slots, e.g. `10:30,18:30` (up to 6).
+  Each slot gets its own exact alarm; slots outside the work window are dropped.
+- `workStart` / `workEnd` — default `09:30` / `18:30`.
+- `onlyWorkHours` — when on (default), only calls inside the work window are
+  counted; turn it off to count the whole day and merely report at the slots.
+
+The reported count is the **cumulative total up to that slot**, not per-slot
+increments. The server takes the maximum across slots instead of summing, so
+two slots never double the number.
+
+> Xiaomi devices block `SCHEDULE_EXACT_ALARM` by default. Without granting it,
+> alarms fall back to inexact delivery, which can drift by minutes.
 
 ## Feishu Automation
 

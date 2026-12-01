@@ -27,6 +27,7 @@ import com.example.callcounter.data.model.CallDayStats
 import com.example.callcounter.data.prefs.UserSettings
 import com.example.callcounter.databinding.ActivityMainBinding
 import com.example.callcounter.di.AppContainer
+import com.example.callcounter.domain.ReportSlots
 import com.example.callcounter.domain.StatsViewMode
 import com.example.callcounter.ui.main.MainUiEvent
 import com.example.callcounter.ui.main.MainUiState
@@ -108,6 +109,13 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshStats()
         updateUploadStatus()
+        // 2026-12-01 修：冷启动/升级后要重排闹钟。
+        // 原实现只在「点保存」时调 schedule()，于是「装上 → 填好 → 忘了点保存」
+        // 或「系统清理了闹钟」之后，就永远不再上报，且没有任何提示。
+        // 每次回到前台重排一次是幂等的（schedule 内部先 cancel 再 set）。
+        if (prefs.reportEnabled) {
+            ReportScheduler.schedule(this)
+        }
     }
 
     private fun initViews() {
@@ -162,6 +170,11 @@ class MainActivity : AppCompatActivity() {
         binding.etServerUrl.setText(prefs.serverUrl)
         binding.etReportToken.setText(prefs.reportToken)
         binding.etBotWebhook.setText(prefs.botWebhookUrl)
+        // 2026-12-01：工作时段与上报节点（门店可自定义）
+        binding.etReportTimes.setText(prefs.reportTimes)
+        binding.etWorkStart.setText(prefs.workStart)
+        binding.etWorkEnd.setText(prefs.workEnd)
+        binding.switchOnlyWorkHours.isChecked = prefs.onlyWorkHours
         updateReportModeVisibility()
         updateUploadStatus()
     }
@@ -342,11 +355,39 @@ class MainActivity : AppCompatActivity() {
         val token = binding.etReportToken.text?.toString()?.trim().orEmpty()
         val enabled = binding.switchUpload.isChecked
 
+        // 2026-12-01：工作时段与上报节点。解析失败用默认值兜底，不让保存失败——
+        // 时段是设置项不是操作，用户打到一半（"10:"）不该被弹错误框拦住。
+        val rawTimes = binding.etReportTimes.text?.toString()?.trim().orEmpty()
+        val parsedSlots = ReportSlots.parse(rawTimes)
+        if (rawTimes.isNotEmpty() && parsedSlots.isEmpty()) {
+            Toast.makeText(this, R.string.report_slot_invalid, Toast.LENGTH_LONG).show()
+            return
+        }
+        val (windowStart, windowEnd) = ReportSlots.parseWindow(
+            binding.etWorkStart.text?.toString().orEmpty(),
+            binding.etWorkEnd.text?.toString().orEmpty()
+        )
+        val effectiveSlots = ReportSlots.clampToWindow(
+            parsedSlots.ifEmpty { ReportSlots.parse(ReportSlots.DEFAULT_SLOTS) },
+            windowStart,
+            windowEnd
+        )
+        if (effectiveSlots.isEmpty()) {
+            // 全部节点在工作时段外：提示但按默认值保存，避免「一个闹钟都不排」
+            Toast.makeText(this, R.string.report_window_hint, Toast.LENGTH_LONG).show()
+        }
+
         prefs.personName = person
         prefs.serverUrl = server
         prefs.reportToken = token
         prefs.botWebhookUrl = webhook
         prefs.reportMode = if (botMode) PrefsHelper.MODE_BOT else PrefsHelper.MODE_SERVER
+        prefs.reportTimes = ReportSlots.serialize(
+            effectiveSlots.ifEmpty { ReportSlots.parse(ReportSlots.DEFAULT_SLOTS) }
+        )
+        prefs.workStart = ReportSlots.format(windowStart)
+        prefs.workEnd = ReportSlots.format(windowEnd)
+        prefs.onlyWorkHours = binding.switchOnlyWorkHours.isChecked
 
         if (!enabled) {
             prefs.reportEnabled = false
@@ -435,7 +476,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateUploadStatus() {
         val base = if (prefs.reportEnabled) {
-            getString(R.string.report_status_enabled)
+            // 按实际配置渲染节点列表，不再写死 18:30
+            val slots = ReportScheduler.activeSlots(prefs)
+            val labels: String = slots.joinToString("、") { it.label }
+            getString(
+                R.string.report_status_enabled,
+                if (labels.isEmpty()) "—" else labels,
+                slots.size
+            )
         } else {
             getString(R.string.report_status_disabled)
         }

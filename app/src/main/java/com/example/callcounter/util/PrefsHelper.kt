@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.example.callcounter.data.model.ReportPayload
 import com.example.callcounter.data.prefs.UserSettings
+import com.example.callcounter.domain.ReportSlots
 import org.json.JSONArray
 
 class PrefsHelper(context: Context) {
@@ -28,6 +29,11 @@ class PrefsHelper(context: Context) {
         private const val KEY_LAST_REPORT_STATUS = "last_report_status"
         private const val KEY_LAST_REPORT_TIME = "last_report_time"
         private const val KEY_PENDING_REPORTS = "pending_reports"
+        // 2026-12-01 门店可自定义：工作时段 + 上报节点
+        private const val KEY_REPORT_TIMES = "report_times"
+        private const val KEY_WORK_START = "report_work_start"
+        private const val KEY_WORK_END = "report_work_end"
+        private const val KEY_ONLY_WORK_HOURS = "report_only_work_hours"
 
         const val MODE_SERVER = "server"
         const val MODE_BOT = "bot"
@@ -99,6 +105,33 @@ class PrefsHelper(context: Context) {
         get() = prefs.getLong(KEY_LAST_REPORT_TIME, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_REPORT_TIME, value).apply()
 
+    /** 上报节点，逗号分隔的 "HH:mm"，如 "10:30,18:30"。 */
+    var reportTimes: String
+        get() = prefs.getString(KEY_REPORT_TIMES, ReportSlots.DEFAULT_SLOTS)
+            ?: ReportSlots.DEFAULT_SLOTS
+        set(value) = prefs.edit().putString(KEY_REPORT_TIMES, value).apply()
+
+    /** 工作时段起，默认 09:30。 */
+    var workStart: String
+        get() = prefs.getString(KEY_WORK_START, ReportSlots.DEFAULT_START)
+            ?: ReportSlots.DEFAULT_START
+        set(value) = prefs.edit().putString(KEY_WORK_START, value).apply()
+
+    /** 工作时段止，默认 18:30。 */
+    var workEnd: String
+        get() = prefs.getString(KEY_WORK_END, ReportSlots.DEFAULT_END)
+            ?: ReportSlots.DEFAULT_END
+        set(value) = prefs.edit().putString(KEY_WORK_END, value).apply()
+
+    /**
+     * 是否只统计工作时段内的通话（默认开）。
+     *
+     * 关掉即退化为「全天统计、只在节点上报」——给那些下班后也要接客户电话的门店用。
+     */
+    var onlyWorkHours: Boolean
+        get() = prefs.getBoolean(KEY_ONLY_WORK_HOURS, true)
+        set(value) = prefs.edit().putBoolean(KEY_ONLY_WORK_HOURS, value).apply()
+
     fun resetDaily(date: String) {
         prefs.edit()
             .putBoolean(KEY_REMINDED_TODAY, false)
@@ -106,6 +139,14 @@ class PrefsHelper(context: Context) {
             .apply()
     }
 
+    /**
+     * 入队待补发。
+     *
+     * 去重键是 **date + slot**，不是仅 date（2026-12-01 修）。
+     * 多时隙场景下：10:30 上报失败入队 → 18:30 上报成功 → 若按 date 去重，
+     * 10:30 那条会被清掉，「上午打了多少」永远答不出来。
+     * 虽然 18:30 是更大的累计值、总数上大概率对，但时隙留痕丢失是静默的。
+     */
     @Synchronized
     fun enqueuePending(payload: ReportPayload) {
         val array = JSONArray(pendingReportsRaw)
@@ -113,7 +154,7 @@ class PrefsHelper(context: Context) {
         for (index in 0 until array.length()) {
             val item = array.optString(index)
             val parsed = ReportPayload.fromJsonString(item)
-            if (parsed == null || parsed.date == payload.date) continue
+            if (parsed == null || sameSlot(parsed, payload)) continue
             kept.put(item)
         }
         kept.put(payload.toJsonString())
@@ -125,6 +166,13 @@ class PrefsHelper(context: Context) {
             kept
         }
         prefs.edit().putString(KEY_PENDING_REPORTS, trimmed.toString()).apply()
+    }
+
+    /** 同一天同一时隙视为同一条；空 slot（老版本/手工上报）退化为按天判断。 */
+    private fun sameSlot(a: ReportPayload, b: ReportPayload): Boolean {
+        if (a.date != b.date) return false
+        if (a.slot.isEmpty() || b.slot.isEmpty()) return true
+        return a.slot == b.slot
     }
 
     @Synchronized
@@ -147,7 +195,7 @@ class PrefsHelper(context: Context) {
         for (index in 0 until array.length()) {
             val item = array.optString(index)
             val parsed = ReportPayload.fromJsonString(item)
-            if (parsed != null && parsed.date == payload.date) continue
+            if (parsed != null && sameSlot(parsed, payload)) continue
             kept.put(item)
         }
         prefs.edit().putString(KEY_PENDING_REPORTS, kept.toString()).apply()

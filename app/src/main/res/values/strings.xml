@@ -55,7 +55,7 @@
     <string name="onboarding_later">稍后设置</string>
     <string name="close">关闭</string>
     <string name="report_title">自动上报到飞书</string>
-    <string name="report_enabled">每天 18:30 自动上报</string>
+    <string name="report_enabled">自动上报</string>
     <string name="report_use_bot">通过飞书群机器人发送（App 无需服务器地址）</string>
     <string name="report_person_hint">姓名（与飞书工作表名一致）</string>
     <string name="report_server_hint">服务器地址（https://...）</string>
@@ -63,7 +63,7 @@
     <string name="report_bot_webhook_hint">飞书群机器人 webhook 地址</string>
     <string name="report_now">立即上报</string>
     <string name="report_status_disabled">未启用自动上报</string>
-    <string name="report_status_enabled">已启用：每天 18:30 自动上报</string>
+    <string name="report_status_enabled">已启用：每天 %1$s 自动上报（共 %2$d 个节点）</string>
     <string name="report_status_last">上次上报：%1$s</string>
     <string name="report_status_need_config">请先填写姓名和上报方式</string>
     <string name="report_status_no_permission">缺少通话记录权限，无法上报</string>
@@ -81,4 +81,10 @@
     <string name="report_exact_alarm_message">为保证每天 18:30 准时上报，请允许本应用设置精确闹钟。</string>
     <string name="report_exact_alarm_go">去授权</string>
     <string name="report_hint">小米手机请在系统设置中允许“自启动”，并把省电策略设为“无限制”。开启后只发送姓名、日期和去电数量。</string>
+    <string name="report_times_hint">上报节点（逗号分隔，如 10:30,18:30）</string>
+    <string name="report_work_start_hint">工作时段开始（如 09:30）</string>
+    <string name="report_work_end_hint">工作时段结束（如 18:30）</string>
+    <string name="report_only_work_hours">只统计工作时段内的通话</string>
+    <string name="report_window_hint">节点需落在工作时段内；不在范围内的节点不会触发。</string>
+    <string name="report_slot_invalid">上报节点格式不对，请按 10:30,18:30 填写</string>
 </resources>
