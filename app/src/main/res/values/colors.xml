@@ -1,43 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Material 3 核心调色板 -->
-    <color name="primary">#6750A4</color>
+    <!-- Material 3 核心调色板（对齐 docs/redesign/.stitch/designs/home.html） -->
+    <color name="primary">#00685F</color>
     <color name="on_primary">#FFFFFF</color>
-    <color name="primary_container">#EADDFF</color>
-    <color name="on_primary_container">#21005D</color>
+    <color name="primary_container">#008378</color>
+    <color name="on_primary_container">#F4FFFC</color>
 
-    <color name="secondary">#625B71</color>
+    <color name="secondary">#9D4300</color>
     <color name="on_secondary">#FFFFFF</color>
-    <color name="secondary_container">#E8DEF8</color>
-    <color name="on_secondary_container">#1D192B</color>
+    <color name="secondary_container">#FD761A</color>
+    <color name="on_secondary_container">#5C2400</color>
 
-    <color name="tertiary">#7D5260</color>
+    <color name="tertiary">#765700</color>
     <color name="on_tertiary">#FFFFFF</color>
-    <color name="tertiary_container">#FFD8E4</color>
-    <color name="on_tertiary_container">#31111D</color>
+    <color name="tertiary_container">#FFDF9F</color>
+    <color name="on_tertiary_container">#261A00</color>
 
-    <color name="error">#B3261E</color>
+    <color name="error">#BA1A1A</color>
     <color name="on_error">#FFFFFF</color>
-    <color name="error_container">#F9DEDC</color>
-    <color name="on_error_container">#410E0B</color>
+    <color name="error_container">#FFDAD6</color>
+    <color name="on_error_container">#93000A</color>
 
-    <color name="surface">#FFFBFE</color>
-    <color name="on_surface">#1C1B1F</color>
-    <color name="surface_variant">#E7E0EC</color>
-    <color name="on_surface_variant">#49454F</color>
-    <color name="outline">#79747E</color>
-    <color name="outline_variant">#CAC4D0</color>
+    <color name="surface">#FAF8FF</color>
+    <color name="on_surface">#131B2E</color>
+    <color name="surface_variant">#DAE2FD</color>
+    <color name="on_surface_variant">#3D4947</color>
+    <color name="outline">#6D7A77</color>
+    <color name="outline_variant">#BCC9C6</color>
 
-    <color name="background">#FFFBFE</color>
-    <color name="on_background">#1C1B1F</color>
+    <!-- Surface 容器层级 -->
+    <color name="surface_container_lowest">#FFFFFF</color>
+    <color name="surface_container_low">#F2F3FF</color>
+    <color name="surface_container">#EAEDFF</color>
+    <color name="surface_container_high">#E2E7FF</color>
+    <color name="surface_container_highest">#DAE2FD</color>
 
-    <!-- 语义强调色（保留用于统计指标） -->
-    <color name="incoming_color">#2E7D32</color>
-    <color name="outgoing_color">#1565C0</color>
-    <color name="total_color">#E65100</color>
+    <color name="background">#FAF8FF</color>
+    <color name="on_background">#131B2E</color>
+
+    <!-- 语义强调色（统计指标） -->
+    <color name="incoming_color">#00685F</color>
+    <color name="outgoing_color">#9D4300</color>
+    <color name="total_color">#00685F</color>
+
+    <!-- 主卡渐变末端色 -->
+    <color name="hero_gradient_end">#005049</color>
+    <color name="hero_progress_track">#33FFFFFF</color>
+
+    <!-- 图标浅底 -->
+    <color name="incoming_chip_bg">#E0F2F0</color>
+    <color name="outgoing_chip_bg">#FDE8D9</color>
 
     <!-- 表格/明细 -->
-    <color name="detail_header_background">#F3EDF7</color>
-    <color name="detail_header_text">#1D192B</color>
-    <color name="detail_divider">#E7E0EC</color>
+    <color name="detail_header_background">#F2F3FF</color>
+    <color name="detail_header_text">#3D4947</color>
+    <color name="detail_divider">#E2E7FF</color>
+    <color name="detail_footer_background">#0D00685F</color>
 </resources>

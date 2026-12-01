@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/>
+<meta content="mobile_tab" name="shell-type"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Noto+Sans+SC:wght@400;500;600;700;900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="vendor/tailwind.js"></script>
+<script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              200: '#bfdbfe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              800: '#1e40af',
+              900: '#1e3a8a',
+              950: '#0f172a',
+            },
+            accent: {
+              50: '#fffbeb',
+              100: '#fef3c7',
+              500: '#f59e0b',
+              600: '#d97706',
+              700: '#b45309',
+            },
+            fin: {
+              bg: '#f8fafc',
+              surface: '#ffffff',
+              border: '#e2e8f0',
+              muted: '#64748b',
+              dark: '#0f172a',
+              card: '#ffffff'
+            }
+          },
+          fontFamily: {
+            sans: ['"Noto Sans SC"', '"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          },
+          boxShadow: {
+            'fin-card': '0 1px 3px 0 rgba(15, 23, 42, 0.05), 0 1px 2px -1px rgba(15, 23, 42, 0.05)',
+            'fin-elevated': '0 8px 24px -4px rgba(30, 58, 138, 0.12), 0 2px 6px -1px rgba(30, 58, 138, 0.06)',
+            'hero': '0 12px 28px -6px rgba(30, 58, 138, 0.35)',
+          }
+        }
+      }
+    };
+  </script>
+<style>
+    @layer base {
+      html, body {
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        background-color: #f8fafc;
+      }
+      body {
+        overscroll-behavior: none;
+      }
+      .pb-safe {
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+      }
+      .pt-safe {
+        padding-top: env(safe-area-inset-top, 0px);
+      }
+    }
+    ::-webkit-scrollbar { display: none; }
+    .metric-grid-bg {
+      background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+  </style>
+<style id="preview-adapt">
+/* 浏览器预览适配：移动端全宽；桌面端(>=768px)居中为手机宽度，避免卡片被拉宽 */
+html,body{margin:0;padding:0;}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;}
+button{font:inherit;}
+img{max-width:100%;}
+main{padding-top:6rem !important;}
+@media (min-width:768px){
+  body{max-width:420px !important;margin-inline:auto !important;box-shadow:0 0 0 1px rgba(15,23,42,.08),0 24px 60px rgba(15,23,42,.14);}
+  header.fixed,nav.fixed{max-width:420px !important;left:0 !important;right:0 !important;margin-inline:auto !important;transform:none !important;}
+}
+</style>
+<style id="table-col-width">
+.grid-cols-4{grid-template-columns:1.5fr 1fr 1fr 1fr;}
+.grid-cols-4 > *{min-width:0;white-space:nowrap;}
+.grid-cols-4 > *:first-child{overflow:hidden;text-overflow:ellipsis;}
+</style>
+<style id="target-input-style">
+.target-input::-webkit-outer-spin-button,.target-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+.target-input{-moz-appearance:textfield;appearance:textfield;}
+</style>
+</head>
+<body class="bg-fin-bg font-sans text-fin-dark antialiased flex flex-col min-h-screen select-none">
+<!-- Header: Modern Executive Navy Tinted -->
+<header class="fixed top-0 w-full z-50 bg-white/95 backdrop-blur-md border-b border-fin-border">
+<!-- Status Bar -->
+<div class="pt-safe px-4 flex items-center justify-between text-slate-500 font-mono text-[11px] font-bold tracking-wider pt-1.5 pb-0.5">
+<span>09:41</span>
+<div class="flex items-center gap-1.5 text-slate-700">
+<span class="material-symbols-outlined text-[15px]">signal_cellular_alt</span>
+<span class="material-symbols-outlined text-[15px]">wifi</span>
+<span class="material-symbols-outlined text-[16px]">battery_full</span>
+</div>
+</div>
+<!-- App Bar -->
+<div class="h-14 px-4 flex items-center justify-between gap-3">
+<div class="flex items-center gap-2.5 min-w-0">
+<div class="w-9 h-9 rounded-xl bg-brand-900 flex items-center justify-center text-white shadow-sm flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">analytics</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-bold text-slate-900 text-[16px] leading-tight truncate">今日通话统计</span>
+<span class="px-1.5 py-0.2 bg-blue-100 text-brand-800 text-[10px] font-mono font-bold rounded">PRO</span>
+</div>
+<span class="text-[11px] text-slate-500 font-mono truncate tracking-tight">FinCorp Dashboard</span>
+</div>
+</div>
+<div class="flex items-center gap-1.5 flex-shrink-0">
+<button aria-label="使用指南" class="w-9 h-9 flex items-center justify-center rounded-lg text-slate-500 hover:text-brand-700 hover:bg-slate-100 active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[20px]">help_outline</span>
+</button>
+<div class="w-8 h-8 rounded-lg bg-slate-900 text-white font-mono text-[12px] font-bold flex items-center justify-center border border-slate-700 shadow-inner">
+          AD
+        </div>
+</div>
+</div>
+</header>
+<!-- Main Scroll View -->
+<main class="flex-1 flex flex-col relative w-full pt-[78px] pb-24 px-3.5 space-y-3.5 max-w-md mx-auto">
+<!-- Top Sub-Bar: Segment Switcher & Quick Refresh Capsule -->
+<div class="w-full flex items-center justify-between gap-2 pt-1">
+<!-- Period Segment Tab (Modern Segmented Control) -->
+<div class="bg-slate-200/80 p-0.5 rounded-xl flex items-center flex-1 max-w-[210px] border border-slate-300/50">
+<button class="flex-1 py-1 px-2 rounded-lg text-center font-bold text-xs transition-all duration-200 bg-white text-brand-900 shadow-sm" id="btn-period-day" onclick="switchPeriod('day')">
+          日
+        </button>
+<button class="flex-1 py-1 px-2 rounded-lg text-center font-medium text-xs transition-all duration-200 text-slate-600 hover:text-slate-900" id="btn-period-week" onclick="switchPeriod('week')">
+          周
+        </button>
+<button class="flex-1 py-1 px-2 rounded-lg text-center font-medium text-xs transition-all duration-200 text-slate-600 hover:text-slate-900" id="btn-period-month" onclick="switchPeriod('month')">
+          月
+        </button>
+</div>
+<!-- Action Capsule: Refresh & Last Sync Badge -->
+<button class="flex items-center gap-1.5 bg-white border border-slate-200 hover:border-brand-500/50 active:bg-slate-50 px-2.5 py-1.5 rounded-xl shadow-fin-card transition-all active:scale-95" onclick="triggerRefresh()" title="点击立即刷新">
+<span class="material-symbols-outlined text-brand-600 text-[16px] transition-transform duration-700" id="icon-refresh">sync</span>
+<span class="font-mono text-[11px] font-semibold text-slate-700" id="label-updated-time">14:32 同步</span>
+</button>
+</div>
+<!-- Hero Card: Modern Business Financial Card (Deep Navy + Dual Progress Gauge) -->
+<div class="w-full relative overflow-hidden bg-gradient-to-br from-brand-950 via-brand-900 to-slate-900 text-white rounded-2xl p-4.5 shadow-hero border border-blue-950">
+<div class="absolute inset-0 metric-grid-bg opacity-30 pointer-events-none"></div>
+<div class="absolute -right-12 -top-12 w-44 h-44 bg-brand-600/25 rounded-full blur-3xl pointer-events-none"></div>
+<div class="relative z-10 flex flex-col">
+<!-- Top meta row -->
+<div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+<span class="font-bold text-xs tracking-wide text-slate-200 uppercase" id="hero-period-label">
+              今日通话总览
+            </span>
+</div>
+<!-- Goal Celebration Trigger Entry -->
+<button class="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 font-mono text-[11px] font-bold hover:bg-amber-400/25 active:scale-95 transition-all" onclick="triggerCelebration()">
+<span>🏆 测试达成</span>
+<span class="material-symbols-outlined text-[13px]">arrow_forward</span>
+</button>
+</div>
+<!-- Big Numeric Showcase (Comparison Grid) -->
+<div class="grid grid-cols-2 gap-3 mt-3 pt-0.5 items-end">
+<div>
+<span class="text-[11px] font-mono text-slate-400 uppercase block tracking-wider">已完成通话</span>
+<div class="flex items-baseline gap-1.5 mt-0.5">
+<span class="font-mono text-4xl font-extrabold text-white tracking-tight leading-none" id="hero-total-count">18</span>
+<span class="font-mono text-sm text-slate-400 font-semibold" id="hero-target-denominator">/ 20 次</span>
+</div>
+</div>
+<!-- Target Status Metric Pill -->
+<div class="bg-white/10 rounded-xl p-2 border border-white/10 flex flex-col justify-between">
+<div class="flex justify-between items-center text-[11px]">
+<span class="text-slate-300">达成比率</span>
+<span class="font-mono font-bold text-emerald-400" id="hero-target-badge">90%</span>
+</div>
+<div class="flex justify-between items-center text-[11px] mt-1 pt-1 border-t border-white/10">
+<span class="text-slate-400">差额指标</span>
+<span class="font-mono font-bold text-amber-300" id="hero-target-diff">仅差 2 次</span>
+</div>
+</div>
+</div>
+<!-- Dual-Track Precision Progress Bar -->
+<div class="w-full mt-3.5">
+<div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden p-[1px] relative border border-white/10">
+<div class="h-full bg-gradient-to-r from-blue-500 via-blue-400 to-amber-400 rounded-full transition-all duration-700 ease-out relative" id="hero-progress-bar" style="width: 90%;"></div>
+</div>
+<div class="flex justify-between items-center text-[10px] font-mono text-slate-400 mt-1">
+<span>起点 0</span>
+<span class="text-blue-300">考核基线 85%</span>
+<span>目标 100%</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Data Comparison Cards: Incoming vs Outgoing (Financial Card Grid) -->
+<div class="grid grid-cols-2 gap-3 w-full">
+<!-- Incoming Card -->
+<div class="bg-white border border-fin-border rounded-2xl p-3.5 shadow-fin-card flex flex-col justify-between relative overflow-hidden">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<div class="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-brand-600">
+<span class="material-symbols-outlined text-[22px] font-bold" style="font-variation-settings: 'FILL' 1;">call_received</span>
+</div>
+<span class="font-bold text-xs text-slate-800">呼入来电</span>
+</div>
+<span class="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-brand-700 border border-blue-200/60" id="stat-incoming-ratio">
+            61%
+          </span>
+</div>
+<div class="mt-3 flex items-baseline justify-between">
+<div class="flex items-baseline gap-1">
+<span class="font-mono text-2xl font-bold text-slate-900 tracking-tight" id="stat-incoming-count">11</span>
+<span class="text-xs text-slate-500 font-medium">次</span>
+</div>
+<span class="text-[10px] text-emerald-600 font-mono font-medium flex items-center">
+<span class="material-symbols-outlined text-[12px]">trending_up</span>+12%
+          </span>
+</div>
+<!-- Mini Trend Column Visual -->
+<div class="flex items-end gap-1 h-3.5 mt-2.5 pt-1 border-t border-slate-100">
+<div class="flex-1 bg-blue-200 rounded-t h-[50%]"></div>
+<div class="flex-1 bg-blue-300 rounded-t h-[75%]"></div>
+<div class="flex-1 bg-blue-400 rounded-t h-[60%]"></div>
+<div class="flex-1 bg-brand-600 rounded-t h-[95%]"></div>
+</div>
+</div>
+<!-- Outgoing Card -->
+<div class="bg-white border border-fin-border rounded-2xl p-3.5 shadow-fin-card flex flex-col justify-between relative overflow-hidden">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<div class="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-accent-600">
+<span class="material-symbols-outlined text-[22px] font-bold" style="font-variation-settings: 'FILL' 1;">call_made</span>
+</div>
+<span class="font-bold text-xs text-slate-800">呼出去电</span>
+</div>
+<span class="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-accent-700 border border-amber-200" id="stat-outgoing-ratio">
+            39%
+          </span>
+</div>
+<div class="mt-3 flex items-baseline justify-between">
+<div class="flex items-baseline gap-1">
+<span class="font-mono text-2xl font-bold text-slate-900 tracking-tight" id="stat-outgoing-count">7</span>
+<span class="text-xs text-slate-500 font-medium">次</span>
+</div>
+<span class="text-[10px] text-amber-600 font-mono font-medium flex items-center">
+<span class="material-symbols-outlined text-[12px]">trending_flat</span>持平
+          </span>
+</div>
+<!-- Mini Trend Column Visual -->
+<div class="flex items-end gap-1 h-3.5 mt-2.5 pt-1 border-t border-slate-100">
+<div class="flex-1 bg-amber-200 rounded-t h-[40%]"></div>
+<div class="flex-1 bg-amber-300 rounded-t h-[60%]"></div>
+<div class="flex-1 bg-amber-300 rounded-t h-[50%]"></div>
+<div class="flex-1 bg-accent-500 rounded-t h-[80%]"></div>
+</div>
+</div>
+</div>
+<!-- Quick Refresh Button & Telephony Source Banner -->
+<div class="w-full bg-white border border-fin-border rounded-xl p-2.5 shadow-fin-card flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-blue-600"></span>
+<span class="text-xs text-slate-600">数据源: Android 本地通话记录</span>
+</div>
+<button class="px-3 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold border border-brand-200 flex items-center gap-1 active:scale-95 transition-all" onclick="triggerRefresh()">
+<span class="material-symbols-outlined text-[15px]">autorenew</span>
+<span>立即同步</span>
+</button>
+</div>
+<!-- Period Breakdown Ledger Table -->
+<div class="bg-white border border-fin-border rounded-2xl p-3.5 shadow-fin-card flex flex-col">
+<div class="flex items-center justify-between mb-2.5">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-brand-700 text-[19px]">table_chart</span>
+<span class="text-sm font-bold text-slate-900 tracking-tight">通话明细统计</span>
+</div>
+<span class="font-mono text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+          近 4 日周期账本
+        </span>
+</div>
+<!-- Financial Data Table -->
+<div class="w-full overflow-hidden rounded-xl border border-slate-200">
+<!-- Table Header -->
+<div class="grid grid-cols-4 gap-1 px-3 py-2 bg-slate-100/90 text-slate-600 font-mono text-[11px] font-bold text-center border-b border-slate-200">
+<span class="text-left font-sans">日期周期</span>
+<span>总计</span>
+<span class="text-brand-700">来电</span>
+<span class="text-accent-700">去电</span>
+</div>
+<!-- Table Body -->
+<div class="divide-y divide-slate-100 text-center font-mono text-xs" id="table-breakdown-body">
+<div class="grid grid-cols-4 gap-1 px-3 py-2.5 bg-blue-50/50 hover:bg-blue-50 items-center font-medium transition-colors">
+<span class="text-left font-sans font-bold text-brand-700 text-xs flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-brand-600"></span>今天 (10-24)
+            </span>
+<span class="font-bold text-slate-900">18</span>
+<span class="font-semibold text-brand-600">11</span>
+<span class="font-semibold text-accent-600">7</span>
+</div>
+<div class="grid grid-cols-4 gap-1 px-3 py-2.5 hover:bg-slate-50 items-center text-slate-700 transition-colors">
+<span class="text-left font-sans text-xs text-slate-600">昨天 (10-23)</span>
+<span class="font-bold text-slate-900">22</span>
+<span class="font-semibold text-brand-600">14</span>
+<span class="font-semibold text-accent-600">8</span>
+</div>
+<div class="grid grid-cols-4 gap-1 px-3 py-2.5 hover:bg-slate-50 items-center text-slate-700 transition-colors">
+<span class="text-left font-sans text-xs text-slate-600">周二 (10-22)</span>
+<span class="font-bold text-slate-900">20</span>
+<span class="font-semibold text-brand-600">12</span>
+<span class="font-semibold text-accent-600">8</span>
+</div>
+<div class="grid grid-cols-4 gap-1 px-3 py-2.5 hover:bg-slate-50 items-center text-slate-700 transition-colors">
+<span class="text-left font-sans text-xs text-slate-600">周一 (10-21)</span>
+<span class="font-bold text-slate-900">19</span>
+<span class="font-semibold text-brand-600">10</span>
+<span class="font-semibold text-accent-600">9</span>
+</div>
+</div>
+<!-- Total Row Summary -->
+<div class="grid grid-cols-4 gap-1 px-3 py-2.5 bg-slate-900 text-white font-mono text-xs items-center">
+<span class="text-left font-sans font-bold text-slate-200">周期累计</span>
+<span class="font-bold text-amber-300 text-sm" id="detail-total-sum">79</span>
+<span class="font-bold text-blue-300" id="detail-incoming-sum">47</span>
+<span class="font-bold text-amber-200" id="detail-outgoing-sum">32</span>
+</div>
+</div>
+</div>
+<!-- Feishu Enterprise Integration Module -->
+<div class="bg-white border border-fin-border rounded-2xl p-3.5 shadow-fin-card flex flex-col space-y-3">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-brand-600 flex items-center justify-center">
+<span class="material-symbols-outlined text-[19px]">forward_to_inbox</span>
+</div>
+<div>
+<div class="flex items-center gap-1.5">
+<span class="font-bold text-xs text-slate-900">自动上报到飞书</span>
+<span class="px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-mono font-bold">ACTIVE</span>
+</div>
+<span class="text-[11px] text-slate-500 block leading-tight mt-0.5" id="feishu-status-desc">
+              已启用每日 18:00 定时上报
+            </span>
+</div>
+</div>
+<!-- Native Style Toggle -->
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" id="feishu-toggle" onchange="toggleFeishuSync(this)" type="checkbox"/>
+<div class="w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-700"></div>
+</label>
+</div>
+<div class="flex items-center justify-between pt-2 border-t border-slate-100">
+<div class="flex items-center gap-1 text-[11px] text-slate-500 font-mono">
+<span class="material-symbols-outlined text-[14px] text-emerald-600">verified</span>
+<span>上次: 今日 12:00 (成功)</span>
+</div>
+<button class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-1 shadow-sm active:scale-95 transition-all" onclick="sendFeishuReportNow()">
+<span>立即上报</span>
+<span class="material-symbols-outlined text-[14px]">send</span>
+</button>
+</div>
+</div>
+<!-- Governance & Setting Configuration Card -->
+<div class="bg-white border border-fin-border rounded-2xl p-3.5 shadow-fin-card flex flex-col space-y-3">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-brand-700 text-[19px]">tune</span>
+<span class="text-sm font-bold text-slate-900">统计设置</span>
+</div>
+<span class="text-[10px] font-mono text-slate-400">CONFIG v2.4</span>
+</div>
+<div class="divide-y divide-slate-100">
+<!-- Item 1: Short number filter -->
+<div class="flex items-center justify-between py-2">
+<div class="flex flex-col">
+<span class="text-xs font-bold text-slate-800">过滤短号 (&lt;7位)</span>
+<span class="text-[11px] text-slate-500">自动忽略内线及短号通话</span>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" id="setting-short-filter" type="checkbox"/>
+<div class="w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-700"></div>
+</label>
+</div>
+<!-- Item 2: Dedup Window Stepper -->
+<div class="flex items-center justify-between py-2">
+<div class="flex flex-col">
+<span class="text-xs font-bold text-slate-800">去重时间 (分钟)</span>
+<span class="text-[11px] text-slate-500">同号码短时连拨仅计 1 次</span>
+</div>
+<div class="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200">
+<button class="w-7 h-7 rounded bg-white text-slate-700 flex items-center justify-center hover:bg-slate-200 active:scale-95 shadow-sm" onclick="adjustSetting('dedup', -1)">
+<span class="material-symbols-outlined text-[16px]">remove</span>
+</button>
+<span class="font-mono text-xs font-bold w-7 text-center text-slate-900" id="setting-dedup-val">3</span>
+<button class="w-7 h-7 rounded bg-white text-slate-700 flex items-center justify-center hover:bg-slate-200 active:scale-95 shadow-sm" onclick="adjustSetting('dedup', 1)">
+<span class="material-symbols-outlined text-[16px]">add</span>
+</button>
+</div>
+</div>
+<!-- Item 3: Daily Target Stepper -->
+<div class="flex items-center justify-between py-2">
+<div class="flex flex-col">
+<span class="text-xs font-bold text-slate-800">今日目标 (次)</span>
+<span class="text-[11px] text-slate-500">完成指标后点亮激励勋章</span>
+</div>
+<div class="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200">
+<button class="w-7 h-7 rounded bg-white text-slate-700 flex items-center justify-center hover:bg-slate-200 active:scale-95 shadow-sm" onclick="adjustSetting('target', -5)">
+<span class="material-symbols-outlined text-[16px]">remove</span>
+</button>
+<input id="setting-target-val" type="number" inputmode="numeric" min="5" max="100" value="20" class="target-input font-mono text-xs font-bold w-9 text-center text-slate-900 bg-transparent outline-none" onchange="commitTarget(this.value)" onkeydown="if(event.key==='Enter'){this.blur();}">
+<button class="w-7 h-7 rounded bg-white text-slate-700 flex items-center justify-center hover:bg-slate-200 active:scale-95 shadow-sm" onclick="adjustSetting('target', 5)">
+<span class="material-symbols-outlined text-[16px]">add</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Save Button -->
+<button class="w-full py-2.5 rounded-xl bg-brand-900 hover:bg-brand-800 text-white font-bold text-xs shadow-sm active:scale-[0.98] transition-all flex items-center justify-center gap-1.5" onclick="saveDashboardSettings()">
+<span class="material-symbols-outlined text-[16px]">save</span>
+<span>保存设置参数</span>
+</button>
+</div>
+<!-- Notification Toast -->
+<div class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-300 bg-slate-900 text-white px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 text-xs font-medium border border-slate-700" id="app-toast">
+<span class="material-symbols-outlined text-[16px] text-emerald-400">check_circle</span>
+<span id="app-toast-msg">设置已更新</span>
+</div>
+<!-- Celebration Modal (Financial Excellence Theme) -->
+<div class="fixed inset-0 z-50 flex items-center justify-center p-5 bg-slate-950/70 backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-300" id="celebration-modal">
+<div class="w-full max-w-xs bg-white rounded-2xl p-5 shadow-2xl flex flex-col items-center text-center transform scale-95 transition-transform duration-300 relative overflow-hidden border border-slate-200" id="celebration-dialog">
+<!-- Confetti Particles Container -->
+<div class="absolute inset-0 pointer-events-none overflow-hidden" id="confetti-container"></div>
+<div class="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-500 mb-3 mt-1 shadow-inner">
+<span class="material-symbols-outlined text-[36px]" style="font-variation-settings: 'FILL' 1;">workspace_premium</span>
+</div>
+<span class="font-bold text-base text-slate-900">通话指标已达成！</span>
+<p class="text-xs text-slate-500 mt-1 px-1 leading-relaxed">
+          今日已达成 <span class="font-mono font-bold text-brand-700" id="modal-target-num">20</span> 次高价值沟通，超越全团队 88% 的表现。
+        </p>
+<div class="w-full bg-slate-50 rounded-xl p-2.5 mt-3.5 border border-slate-200 flex items-center justify-around">
+<div class="flex flex-col">
+<span class="text-[10px] text-slate-500">接通率</span>
+<span class="font-mono text-xs font-bold text-brand-700">94.2%</span>
+</div>
+<div class="w-px h-6 bg-slate-200"></div>
+<div class="flex flex-col">
+<span class="text-[10px] text-slate-500">累计时长</span>
+<span class="font-mono text-xs font-bold text-slate-800">1h 14m</span>
+</div>
+</div>
+<button class="w-full mt-4 py-2.5 rounded-xl bg-brand-900 text-white font-bold text-xs shadow-md hover:bg-brand-800 active:scale-95 transition-all" onclick="dismissCelebration()">
+          收到，继续保持
+        </button>
+</div>
+</div>
+</main>
+<!-- Bottom Navigation Tab Bar: Crisp Financial Blue Aesthetic -->
+<nav class="fixed bottom-0 w-full z-50 pb-safe bg-white/95 backdrop-blur-md border-t border-fin-border">
+<div class="flex justify-around items-center h-14 px-2">
+<a class="flex flex-col items-center justify-center min-w-[56px] min-h-[44px] gap-0.5 text-brand-700" href="#">
+<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">dashboard</span>
+<span class="text-[10px] font-bold">概览</span>
+</a>
+<a class="flex flex-col items-center justify-center min-w-[56px] min-h-[44px] gap-0.5 text-slate-400 hover:text-slate-700 transition-colors" href="#">
+<span class="material-symbols-outlined text-[22px]">call</span>
+<span class="text-[10px] font-medium">通话记录</span>
+</a>
+<a class="flex flex-col items-center justify-center min-w-[56px] min-h-[44px] gap-0.5 text-slate-400 hover:text-slate-700 transition-colors" href="#">
+<span class="material-symbols-outlined text-[22px]">monitoring</span>
+<span class="text-[10px] font-medium">指标分析</span>
+</a>
+<a class="flex flex-col items-center justify-center min-w-[56px] min-h-[44px] gap-0.5 text-slate-400 hover:text-slate-700 transition-colors" href="#">
+<span class="material-symbols-outlined text-[22px]">account_circle</span>
+<span class="text-[10px] font-medium">我的</span>
+</a>
+</div>
+</nav>
+<!-- Interactive Logic Preserved and Enhanced -->
+<script>
+    let currentPeriod = 'day';
+    let targetGoal = 20;
+    let dedupTime = 3;
+
+    const dataset = {
+      day: {
+        label: '今日通话总览',
+        total: 18,
+        incoming: 11,
+        outgoing: 7,
+        incomingRatio: '61%',
+        outgoingRatio: '39%',
+        target: 20,
+        table: [
+          { date: '今天 (10-24)', total: 18, inc: 11, out: 7, highlight: true },
+          { date: '昨天 (10-23)', total: 22, inc: 14, out: 8, highlight: false },
+          { date: '周二 (10-22)', total: 20, inc: 12, out: 8, highlight: false },
+          { date: '周一 (10-21)', total: 19, inc: 10, out: 9, highlight: false },
+        ],
+        sum: { total: 79, inc: 47, out: 32 }
+      },
+      week: {
+        label: '本周通话总览',
+        total: 79,
+        incoming: 47,
+        outgoing: 32,
+        incomingRatio: '59%',
+        outgoingRatio: '41%',
+        target: 100,
+        table: [
+          { date: '本周 (10/21-10/24)', total: 79, inc: 47, out: 32, highlight: true },
+          { date: '上周 (10/14-10/20)', total: 118, inc: 72, out: 46, highlight: false },
+          { date: '前周 (10/07-10/13)', total: 104, inc: 65, out: 39, highlight: false },
+          { date: '9月末周 (09/30-06)', total: 92, inc: 54, out: 38, highlight: false },
+        ],
+        sum: { total: 393, inc: 238, out: 155 }
+      },
+      month: {
+        label: '本月通话总览',
+        total: 286,
+        incoming: 172,
+        outgoing: 114,
+        incomingRatio: '60%',
+        outgoingRatio: '40%',
+        target: 350,
+        table: [
+          { date: '10月 (至今)', total: 286, inc: 172, out: 114, highlight: true },
+          { date: '9月', total: 420, inc: 256, out: 164, highlight: false },
+          { date: '8月', total: 398, inc: 240, out: 158, highlight: false },
+          { date: '7月', total: 382, inc: 228, out: 154, highlight: false },
+        ],
+        sum: { total: 1486, inc: 896, out: 590 }
+      }
+    };
+
+    function switchPeriod(p) {
+      currentPeriod = p;
+      ['day', 'week', 'month'].forEach(id => {
+        const btn = document.getElementById(`btn-period-${id}`);
+        if (id === p) {
+          btn.className = "flex-1 py-1 px-2 rounded-lg text-center font-bold text-xs transition-all duration-200 bg-white text-brand-900 shadow-sm";
+        } else {
+          btn.className = "flex-1 py-1 px-2 rounded-lg text-center font-medium text-xs transition-all duration-200 text-slate-600 hover:text-slate-900";
+        }
+      });
+
+      const data = dataset[p];
+      document.getElementById('hero-period-label').innerText = data.label;
+      animateCount('hero-total-count', data.total);
+      
+      const currentTarget = (p === 'day') ? targetGoal : data.target;
+      document.getElementById('hero-target-denominator').innerText = `/ ${currentTarget} 次`;
+      
+      const pct = Math.min(100, Math.round((data.total / currentTarget) * 100));
+      document.getElementById('hero-target-badge').innerText = `${pct}%`;
+      
+      const diff = currentTarget - data.total;
+      const diffElem = document.getElementById('hero-target-diff');
+      if (diff > 0) {
+        diffElem.innerText = `仅差 ${diff} 次`;
+      } else {
+        diffElem.innerText = `已超额 ${Math.abs(diff)} 次!`;
+      }
+      
+      document.getElementById('hero-progress-bar').style.width = `${pct}%`;
+
+      animateCount('stat-incoming-count', data.incoming);
+      animateCount('stat-outgoing-count', data.outgoing);
+      document.getElementById('stat-incoming-ratio').innerText = data.incomingRatio;
+      document.getElementById('stat-outgoing-ratio').innerText = data.outgoingRatio;
+
+      renderTable(data);
+    }
+
+    function renderTable(data) {
+      const tbody = document.getElementById('table-breakdown-body');
+      let html = '';
+      data.table.forEach(row => {
+        if (row.highlight) {
+          html += `
+            <div class="grid grid-cols-4 gap-1 px-3 py-2.5 bg-blue-50/50 hover:bg-blue-50 items-center font-medium transition-colors">
+              <span class="text-left font-sans font-bold text-brand-700 text-xs flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-brand-600"></span>${row.date}
+              </span>
+              <span class="font-bold text-slate-900">${row.total}</span>
+              <span class="font-semibold text-brand-600">${row.inc}</span>
+              <span class="font-semibold text-accent-600">${row.out}</span>
+            </div>
+          `;
+        } else {
+          html += `
+            <div class="grid grid-cols-4 gap-1 px-3 py-2.5 hover:bg-slate-50 items-center text-slate-700 transition-colors">
+              <span class="text-left font-sans text-xs text-slate-600">${row.date}</span>
+              <span class="font-bold text-slate-900">${row.total}</span>
+              <span class="font-semibold text-brand-600">${row.inc}</span>
+              <span class="font-semibold text-accent-600">${row.out}</span>
+            </div>
+          `;
+        }
+      });
+      tbody.innerHTML = html;
+
+      document.getElementById('detail-total-sum').innerText = data.sum.total;
+      document.getElementById('detail-incoming-sum').innerText = data.sum.inc;
+      document.getElementById('detail-outgoing-sum').innerText = data.sum.out;
+    }
+
+    function animateCount(elemId, target) {
+      const elem = document.getElementById(elemId);
+      let start = 0;
+      const step = Math.max(1, Math.floor(target / 12));
+      const timer = setInterval(() => {
+        start += step;
+        if (start >= target) {
+          elem.innerText = target;
+          clearInterval(timer);
+        } else {
+          elem.innerText = start;
+        }
+      }, 25);
+    }
+
+    function triggerRefresh() {
+      const icon = document.getElementById('icon-refresh');
+      icon.classList.add('rotate-[360deg]');
+      
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('label-updated-time').innerText = `${hh}:${mm} 同步`;
+
+      setTimeout(() => {
+        icon.classList.remove('rotate-[360deg]');
+        showToast('已完成 Android 本地通话记录同步');
+      }, 600);
+    }
+
+    function toggleFeishuSync(cb) {
+      const desc = document.getElementById('feishu-status-desc');
+      if (cb.checked) {
+        desc.innerText = '已启用每日 18:00 定时上报';
+        showToast('已开启飞书定时报表上报');
+      } else {
+        desc.innerText = '未启用自动上报';
+        showToast('已暂停飞书自动同步');
+      }
+    }
+
+    function sendFeishuReportNow() {
+      showToast('正在向飞书推送最新统计...');
+      setTimeout(() => {
+        showToast('飞书机器人推送成功！');
+      }, 800);
+    }
+
+    function adjustSetting(type, delta) {
+      if (type === 'dedup') {
+        dedupTime = Math.max(0, Math.min(30, dedupTime + delta));
+        document.getElementById('setting-dedup-val').innerText = dedupTime;
+      } else if (type === 'target') {
+        targetGoal = Math.max(5, Math.min(100, targetGoal + delta));
+        document.getElementById('setting-target-val').value = targetGoal;
+        document.getElementById('modal-target-num').innerText = targetGoal;
+        if (currentPeriod === 'day') {
+          switchPeriod('day');
+        }
+      }
+    }
+
+    function commitTarget(raw) {
+      let n = parseInt(raw, 10);
+      if (isNaN(n)) n = 5;
+      targetGoal = Math.max(5, Math.min(100, n));
+      document.getElementById('setting-target-val').value = targetGoal;
+      document.getElementById('modal-target-num').innerText = targetGoal;
+      if (currentPeriod === 'day') {
+        switchPeriod('day');
+      }
+    }
+
+    function saveDashboardSettings() {
+      showToast('统计配置参数已保存');
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('app-toast');
+      document.getElementById('app-toast-msg').innerText = msg;
+      toast.classList.remove('opacity-0', 'translate-y-3', 'pointer-events-none');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-3', 'pointer-events-none');
+      }, 2000);
+    }
+
+    function triggerCelebration() {
+      const modal = document.getElementById('celebration-modal');
+      const dialog = document.getElementById('celebration-dialog');
+      modal.classList.remove('opacity-0', 'pointer-events-none');
+      modal.classList.add('opacity-100');
+      dialog.classList.remove('scale-95');
+      dialog.classList.add('scale-100');
+      createConfetti();
+    }
+
+    function dismissCelebration() {
+      const modal = document.getElementById('celebration-modal');
+      const dialog = document.getElementById('celebration-dialog');
+      dialog.classList.remove('scale-100');
+      dialog.classList.add('scale-95');
+      modal.classList.remove('opacity-100');
+      modal.classList.add('opacity-0', 'pointer-events-none');
+      document.getElementById('confetti-container').innerHTML = '';
+    }
+
+    function createConfetti() {
+      const container = document.getElementById('confetti-container');
+      container.innerHTML = '';
+      const colors = ['#1e3a8a', '#2563eb', '#f59e0b', '#38bdf8', '#10b981'];
+      for (let i = 0; i < 24; i++) {
+        const p = document.createElement('div');
+        const size = Math.floor(Math.random() * 6) + 4;
+        p.style.position = 'absolute';
+        p.style.width = size + 'px';
+        p.style.height = (size * 1.5) + 'px';
+        p.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+        p.style.borderRadius = '1px';
+        p.style.left = (Math.random() * 90 + 5) + '%';
+        p.style.top = '-10px';
+        p.style.opacity = Math.random() + 0.4;
+        p.style.transform = `rotate(${Math.random() * 360}deg)`;
+        
+        const speed = Math.random() * 1.2 + 1.0;
+        p.style.transition = `all ${speed}s cubic-bezier(0.25, 0.46, 0.45, 0.94)`;
+        container.appendChild(p);
+
+        setTimeout(() => {
+          p.style.top = (Math.random() * 60 + 35) + '%';
+          p.style.transform = `rotate(${Math.random() * 540}deg) translate(${Math.random() * 30 - 15}px)`;
+          p.style.opacity = '0';
+        }, 20);
+      }
+    }
+  </script>
+</body></html>
+
+
+
+
+
+

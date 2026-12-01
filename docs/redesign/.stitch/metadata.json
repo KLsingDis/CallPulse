@@ -1,0 +1,37 @@
+{
+  "projectId": "13280273377174337079",
+  "projectTitle": "CallPulse 今日通话统计 UI 焕新",
+  "designSystem": "assets/52a68869b18e427f98a42a9839e910c4",
+  "deviceType": "MOBILE",
+  "generatedAt": "2026-12-01",
+  "screens": [
+    {
+      "slug": "home",
+      "title": "今日通话统计看板（首屏·青绿珊瑚）",
+      "screenId": "df12ed709df0452ea8039d27397c30ac",
+      "screenshot": "designs/home-截图.png",
+      "html": "designs/home.html"
+    },
+    {
+      "slug": "variant-1",
+      "title": "方案一·科技暗调风（HUD 驾驶舱）",
+      "screenId": "1836d6ee42e748f8a0a5c3f6c2bcb7a7",
+      "screenshot": "designs/variant-1-科技暗调-截图.png",
+      "html": "designs/variant-1-科技暗调.html"
+    },
+    {
+      "slug": "variant-2",
+      "title": "方案二·清新通透风（极简呼吸感）",
+      "screenId": "4baf675c0ae04a389ed65bc53977dfb9",
+      "screenshot": "designs/variant-2-清新通透-截图.png",
+      "html": "designs/variant-2-清新通透.html"
+    },
+    {
+      "slug": "variant-3",
+      "title": "方案三·商务双色风（金融级卡片）",
+      "screenId": "625010a772504c8eaf6e64bd7ba72660",
+      "screenshot": "designs/variant-3-商务双色-截图.png",
+      "html": "designs/variant-3-商务双色.html"
+    }
+  ]
+}

@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CallPulse 焕新原型 v1 · 今日通话统计</title>
+<style>
+  :root{
+    /* 亮色 Token（对应设计方案 §8.1） */
+    --bg:#FFF7F1; --surface:#FFFFFF; --surface-2:#F6F1EA;
+    --ink:#221A17; --ink-2:#6B5D55; --ink-3:#A79A92; --line:#EFE6DE;
+    --primary:#FF5A3C; --on-primary:#FFFFFF; --primary-container:#FFE7E0; --on-primary-container:#4A0E03;
+    --secondary:#7C5CFF; --secondary-container:#ECE7FF;
+    --tertiary:#FFB020; --tertiary-container:#FFF1D6;
+    --incoming:#16A34A; --incoming-container:#E7F5EC;
+    --outgoing:#2563EB; --outgoing-container:#E8F0FE;
+    --total:#F4511E; --warning:#F59E0B; --error:#DC2626;
+    --r-card:20px; --r-sm:16px; --r-btn:16px;
+    --shadow-float:0 12px 32px rgba(34,26,23,.18);
+  }
+  [data-theme="dark"]{
+    --bg:#1E1815; --surface:#2A221E; --surface-2:#3A302A;
+    --ink:#F5EDE8; --ink-2:#C9B8AE; --ink-3:#8D7D73; --line:#3A302A;
+    --primary:#FF8A70; --on-primary:#3A0E05; --primary-container:#5C1E10; --on-primary-container:#FFD9D0;
+    --secondary:#B7A3FF; --secondary-container:#3A2E5E;
+    --tertiary:#FFC65C; --tertiary-container:#4A3A16;
+    --incoming:#7FD8A0; --incoming-container:#1E3A28;
+    --outgoing:#8FB8FF; --outgoing-container:#1D2F4E;
+    --total:#FFB08A; --shadow-float:0 12px 32px rgba(0,0,0,.5);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:#EDE6DF;color:var(--ink);
+    font:14px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+
+  /* 评审工具条 */
+  .toolbar{position:sticky;top:0;z-index:30;display:flex;gap:10px;align-items:center;
+    padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .toolbar b{font-size:13px}
+  .toolbar .tip{font-size:12px;color:var(--ink-3)}
+  .sp{flex:1}
+  select,button,input{font:inherit;color:var(--ink)}
+  select{padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;
+    padding:0 16px;border-radius:var(--r-btn);border:1px solid var(--line);background:var(--surface);
+    font-size:14px;cursor:pointer}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary);font-weight:600}
+  .btn.sm{min-height:34px;padding:0 12px;font-size:13px;border-radius:12px}
+  .btn.ghost{background:transparent}
+  .btn:active{transform:scale(.96)}
+  .btn[disabled]{opacity:.45;pointer-events:none}
+
+  .stage{display:flex;justify-content:center;padding:24px 16px 56px}
+  .device{background:var(--bg);border:1px solid var(--line);border-radius:28px;overflow:hidden;
+    box-shadow:var(--shadow-float);position:relative;width:375px;height:760px;display:flex;flex-direction:column}
+
+  /* 顶栏 */
+  .appbar{display:flex;align-items:center;justify-content:space-between;padding:18px 16px 6px}
+  .appbar .hello h1{margin:0;font-size:20px;font-weight:700}
+  .appbar .hello p{margin:2px 0 0;font-size:12px;color:var(--ink-3)}
+  .icon-btn{width:40px;height:40px;border-radius:14px;border:1px solid var(--line);background:var(--surface);
+    display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+  .icon-btn:active{transform:scale(.94)}
+
+  .content{flex:1;overflow-y:auto;padding:8px 16px 28px}
+  .content::-webkit-scrollbar{width:0}
+
+  /* 状态条 */
+  .status-strip{display:flex;align-items:center;gap:8px;margin:10px 0 14px;padding:10px 14px;
+    background:var(--primary-container);border-radius:14px;font-size:13px;color:var(--on-primary-container)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--incoming);flex:none}
+
+  /* 英雄卡 */
+  .hero{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
+    padding:24px 20px;text-align:center;animation:rise .3s ease-out both}
+  .hero .label{font-size:13px;color:var(--ink-2)}
+  .hero .big{font-size:52px;font-weight:800;line-height:1.1;color:var(--total);margin:4px 0 2px}
+  .hero .sub{font-size:12px;color:var(--ink-3)}
+  .progress{margin:16px 0 8px;height:10px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+  .progress i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--total),var(--primary));
+    transition:width .3s ease-out}
+  .target-row{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ink-2)}
+  .badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--incoming);
+    background:var(--incoming-container);border-radius:999px;padding:3px 10px}
+
+  /* 双卡 */
+  .duo{display:flex;gap:12px;margin-top:14px}
+  .mini{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:18px 12px;
+    text-align:center;animation:rise .3s .06s ease-out both}
+  .mini .chip{width:40px;height:40px;border-radius:14px;display:inline-flex;align-items:center;justify-content:center;margin-bottom:8px}
+  .mini .name{font-size:12px;color:var(--ink-2)}
+  .mini .num{font-size:24px;font-weight:800;margin-top:2px}
+  .mini.in .chip{background:var(--incoming-container)} .mini.in .num{color:var(--incoming)}
+  .mini.out .chip{background:var(--outgoing-container)} .mini.out .num{color:var(--outgoing)}
+
+  /* 分段控件 */
+  .seg{display:flex;background:var(--surface-2);border-radius:14px;padding:4px;margin:18px 0 4px}
+  .seg button{flex:1;border:0;background:transparent;height:36px;border-radius:10px;font-size:13px;
+    color:var(--ink-2);cursor:pointer}
+  .seg button.on{background:var(--surface);color:var(--primary);font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+
+  /* 明细 */
+  .section-title{font-size:16px;font-weight:700;margin:18px 0 10px}
+  .table{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
+  .tr{display:flex;padding:12px 14px;font-size:13px}
+  .tr.head{background:var(--surface-2);font-size:12px;color:var(--ink-3)}
+  .tr>span{flex:1}
+  .tr>span:not(:first-child){text-align:center}
+  .tr:not(.head){border-top:1px solid var(--line)}
+  .cell-date{font-weight:600}
+
+  /* 设置 / 上报卡 */
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
+    padding:16px;margin-top:14px;animation:rise .3s .1s ease-out both}
+  .card h3{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:8px}
+  .card .desc{font-size:12px;color:var(--ink-3);margin-bottom:12px}
+  .field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+  .field label{font-size:13px;color:var(--ink-2)}
+  .field input{min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+  .field input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-container)}
+  .switch-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;font-size:14px}
+  .switch{position:relative;width:48px;height:28px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line);cursor:pointer;transition:.2s}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.2s}
+  .switch.on{background:var(--primary)}
+  .switch.on::after{left:23px}
+  .btn-block{width:100%;margin-top:6px}
+
+  .status-line{margin-top:10px;font-size:12px;color:var(--ink-3);text-align:center}
+
+  /* 状态占位 */
+  .state-view{display:none;padding:48px 24px;text-align:center}
+  .state-view.on{display:block}
+  .state-view .sym{font-size:44px;line-height:1;margin-bottom:12px;opacity:.5}
+  .state-view h4{margin:0 0 6px;font-size:16px}
+  .state-view p{margin:0 0 16px;font-size:13px;color:var(--ink-3)}
+  .skl{height:64px;border-radius:var(--r-sm);background:linear-gradient(90deg,var(--surface-2) 25%,var(--surface) 37%,var(--surface-2) 63%);
+    background-size:400% 100%;animation:sh 1.2s infinite;margin-bottom:10px}
+  @keyframes sh{0%{background-position:100% 0}100%{background-position:0 0}}
+  @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+  /* 庆祝浮层 */
+  .celebration{position:absolute;inset:0;z-index:20;display:none;align-items:center;justify-content:center}
+  .celebration.on{display:flex}
+  .celebration .mask{position:absolute;inset:0;background:rgba(34,26,23,.42)}
+  #fxCanvas{position:absolute;inset:0;pointer-events:none}
+  .cele-card{position:relative;background:var(--surface);border-radius:24px;padding:28px 24px;width:280px;text-align:center;
+    box-shadow:var(--shadow-float);animation:pop .32s cubic-bezier(.34,1.56,.64,1) both}
+  .cele-card .trophy{width:72px;height:72px;border-radius:24px;background:var(--tertiary-container);
+    display:flex;align-items:center;justify-content:center;margin:0 auto 12px}
+  .cele-card h2{margin:0 0 6px;font-size:22px;font-weight:800}
+  .cele-card p{margin:0 0 18px;font-size:13px;color:var(--ink-2)}
+  @keyframes pop{from{opacity:0;transform:scale(.9) translateY(10px)}to{opacity:1;transform:none}}
+
+  .toast{position:absolute;left:50%;bottom:36px;transform:translate(-50%,10px);background:rgba(34,26,23,.92);color:#fff;
+    padding:10px 16px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:40;white-space:nowrap}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  .note{font-size:12px;color:var(--ink-3);margin:16px 4px 0}
+
+  /* 图标尺寸 */
+  .ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .ic.fill{fill:currentColor;stroke:none}
+</style>
+</head>
+<body>
+
+<!-- 图标符号库（内联 SVG，无外部依赖） -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="ic-incoming" viewBox="0 0 24 24">
+    <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
+    <path d="M15 3h6v6M21 3l-7 7" stroke-width="1.8"/>
+  </symbol>
+  <symbol id="ic-outgoing" viewBox="0 0 24 24">
+    <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
+    <path d="M9 21H3v-6M3 21l7-7" stroke-width="1.8"/>
+  </symbol>
+  <symbol id="ic-target" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6" class="fill"/>
+  </symbol>
+  <symbol id="ic-settings" viewBox="0 0 24 24">
+    <path d="M4 8h10M18 8h2M4 16h2M10 16h10"/>
+    <circle cx="16" cy="8" r="2.2"/><circle cx="7" cy="16" r="2.2"/>
+  </symbol>
+  <symbol id="ic-report" viewBox="0 0 24 24">
+    <path d="M21 3L10.5 13.5M21 3l-7 18-4-8-8-4 19-6z"/>
+  </symbol>
+  <symbol id="ic-refresh" viewBox="0 0 24 24">
+    <path d="M20 11a8 8 0 0 0-14.9-3M4 13a8 8 0 0 0 14.9 3"/>
+    <path d="M18 3v5h-5M6 21v-5h5"/>
+  </symbol>
+  <symbol id="ic-help" viewBox="0 0 24 24">
+    <path d="M9 18h6M10 21h4"/>
+    <path d="M12 3a6 6 0 0 0-4 10.5c.8.7 1 1.5 1 2.5h6c0-1 .2-1.8 1-2.5A6 6 0 0 0 12 3z"/>
+  </symbol>
+  <symbol id="ic-trophy" viewBox="0 0 24 24">
+    <path d="M8 21h8M12 17v4M7 4h10v6a5 5 0 0 1-10 0V4z"/>
+    <path d="M7 6H4a1 1 0 0 0-1 1c0 2 1.5 3.5 4 3.5M17 6h3a1 1 0 0 1 1 1c0 2-1.5 3.5-4 3.5"/>
+  </symbol>
+  <symbol id="ic-sparkles" viewBox="0 0 24 24">
+    <path d="M12 3l1.8 4.7L18 9.5l-4.2 1.8L12 16l-1.8-4.7L6 9.5l4.2-1.8L12 3z"/>
+    <path d="M19 14l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9L19 14z"/>
+  </symbol>
+</svg>
+
+<div class="toolbar">
+  <b>CallPulse 焕新原型 v1</b>
+  <span class="tip">示例数据 · 仅演示视觉与动效</span>
+  <span class="sp"></span>
+  <select id="stateSel" onchange="setState(this.value)">
+    <option value="normal">正常态</option>
+    <option value="empty">空态</option>
+    <option value="loading">加载态</option>
+    <option value="error">错误态</option>
+    <option value="forbidden">权限拒绝</option>
+  </select>
+  <select id="themeSel" onchange="setTheme(this.value)">
+    <option value="light">亮色</option>
+    <option value="dark">暗色</option>
+  </select>
+  <button class="btn sm" onclick="go('home')">回首页</button>
+</div>
+
+<div class="stage">
+  <div class="device" id="device">
+
+    <!-- 主页面 -->
+    <div class="appbar">
+      <div class="hello">
+        <h1>今日通话统计</h1>
+        <p>2026-12-01 周二 · 示例数据</p>
+      </div>
+      <div class="row" style="gap:8px">
+        <button class="icon-btn" title="使用指南" onclick="toast('指南入口（原型未实现）')">
+          <svg class="ic" style="color:var(--tertiary)"><use href="#ic-help"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="content" id="content">
+
+      <!-- 正常态内容 -->
+      <div id="view-normal">
+        <div class="status-strip">
+          <span class="dot"></span>
+          <span id="statusText">已更新至 12-01 14:20 · 今天继续加油</span>
+        </div>
+
+        <!-- 英雄卡 -->
+        <div class="hero">
+          <div class="label" id="periodTitle">今日总通话</div>
+          <div class="big" id="bigTotal">36</div>
+          <div class="sub" id="periodSub">目标进度实时更新</div>
+          <div class="progress"><i id="progressBar" style="width:72%"></i></div>
+          <div class="target-row">
+            <span id="targetInfo">目标：36 / 50</span>
+            <span class="badge" id="reachedBadge" style="display:none">
+              <svg class="ic fill" style="width:14px;height:14px"><use href="#ic-sparkles"/></svg> 已达标
+            </span>
+          </div>
+        </div>
+
+        <!-- 来电/去电 -->
+        <div class="duo">
+          <div class="mini in">
+            <div class="chip"><svg class="ic" style="color:var(--incoming)"><use href="#ic-incoming"/></svg></div>
+            <div class="name">来电</div>
+            <div class="num" id="inNum">7</div>
+          </div>
+          <div class="mini out">
+            <div class="chip"><svg class="ic" style="color:var(--outgoing)"><use href="#ic-outgoing"/></svg></div>
+            <div class="name">去电</div>
+            <div class="num" id="outNum">29</div>
+          </div>
+        </div>
+
+        <!-- 周期分段 -->
+        <div class="seg" id="seg">
+          <button data-mode="day" class="on" onclick="selectMode('day')">日</button>
+          <button data-mode="week" onclick="selectMode('week')">周</button>
+          <button data-mode="month" onclick="selectMode('month')">月</button>
+        </div>
+
+        <!-- 周期明细（周/月） -->
+        <div id="detailWrap" style="display:none">
+          <div class="section-title">周期明细</div>
+          <div class="table">
+            <div class="tr head"><span>日期</span><span>总计</span><span>来电</span><span>去电</span></div>
+            <div id="detailRows"></div>
+          </div>
+        </div>
+
+        <!-- 统计设置 -->
+        <div class="card">
+          <h3><svg class="ic" style="color:var(--ink-2)"><use href="#ic-settings"/></svg> 统计设置</h3>
+          <div class="desc">目标与统计口径，保存后即时生效</div>
+          <div class="field">
+            <label>每日目标（次）</label>
+            <input id="inpTarget" type="number" inputmode="numeric" value="50">
+          </div>
+          <div class="field">
+            <label>去重时间（分钟）</label>
+            <input id="inpDedup" type="number" inputmode="numeric" value="5">
+          </div>
+          <div class="switch-row">
+            <span>过滤短号（&lt;7 位）</span>
+            <div class="switch on" id="swFilter" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <button class="btn primary btn-block" onclick="saveSettings()">保存并应用</button>
+        </div>
+
+        <!-- 上报设置 -->
+        <div class="card">
+          <h3><svg class="ic" style="color:var(--secondary)"><use href="#ic-report"/></svg> 自动上报到飞书</h3>
+          <div class="desc">默认关闭；开启后仅发送姓名、日期与去电数量</div>
+          <div class="switch-row">
+            <span>每天 18:30 自动上报</span>
+            <div class="switch" id="swUpload" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="field" style="margin-top:12px">
+            <label>姓名（与飞书工作表名一致）</label>
+            <input id="inpPerson" placeholder="示例 · 张三">
+          </div>
+          <div class="field">
+            <label>飞书群机器人 webhook 地址</label>
+            <input placeholder="https://...">
+          </div>
+          <button class="btn btn-block" onclick="toast('已触发立即上报（原型演示）')">立即上报</button>
+          <div class="status-line" id="uploadStatus">未启用自动上报</div>
+        </div>
+
+        <button class="btn btn-block" style="margin-top:14px" onclick="refreshStats()">
+          <svg class="ic" style="width:18px;height:18px"><use href="#ic-refresh"/></svg> 刷新统计
+        </button>
+        <div class="status-line" id="bottomStatus">等待权限…</div>
+      </div>
+
+      <!-- 空态 -->
+      <div class="state-view" id="view-empty">
+        <div class="sym">📭</div>
+        <h4>今天还没有通话记录</h4>
+        <p>完成第一通电话后，这里会显示今日统计与目标进度</p>
+        <button class="btn primary sm" onclick="refreshStats()">刷新一下</button>
+      </div>
+
+      <!-- 加载态 -->
+      <div class="state-view" id="view-loading">
+        <div class="skl" style="height:120px"></div>
+        <div class="duo"><div class="skl" style="height:88px"></div><div class="skl" style="height:88px"></div></div>
+        <div class="skl"></div>
+        <p>加载中…</p>
+      </div>
+
+      <!-- 错误态 -->
+      <div class="state-view" id="view-error">
+        <div class="sym" style="color:var(--error)">!</div>
+        <h4>统计加载失败</h4>
+        <p>数据读取异常，请检查后重试</p>
+        <button class="btn sm" onclick="toast('已重试（原型演示）')">重试</button>
+      </div>
+
+      <!-- 权限拒绝 -->
+      <div class="state-view" id="view-forbidden">
+        <div class="sym" style="color:var(--warning)">🔒</div>
+        <h4>需要通话记录权限</h4>
+        <p>统计通话次数需要读取通话记录，请在系统设置中开启</p>
+        <button class="btn primary sm" onclick="toast('跳转系统设置（原型未实现）')">去授权</button>
+      </div>
+
+      <p class="note">原型为静态可交互稿；所有数字均为示例数据，不代表真实业务数据。</p>
+    </div>
+
+    <!-- 庆祝浮层 -->
+    <div class="celebration" id="celebration">
+      <div class="mask" onclick="dismissCelebration()"></div>
+      <canvas id="fxCanvas"></canvas>
+      <div class="cele-card">
+        <div class="trophy">
+          <svg class="ic" style="width:38px;height:38px;color:var(--tertiary)"><use href="#ic-trophy"/></svg>
+        </div>
+        <h2>目标达成！</h2>
+        <p id="celeMsg">今日已完成 50 次通话，太棒了 🎉</p>
+        <button class="btn primary btn-block" onclick="dismissCelebration()">继续加油</button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<script>
+/* ============ 示例数据（集中管理，标注为示例） ============ */
+const DEMO = {
+  week: [
+    { date: '11-25 周二', total: 42, incoming: 6, outgoing: 36 },
+    { date: '11-26 周三', total: 48, incoming: 8, outgoing: 40 },
+    { date: '11-27 周四', total: 39, incoming: 5, outgoing: 34 },
+    { date: '11-28 周五', total: 52, incoming: 9, outgoing: 43 },
+    { date: '11-29 周六', total: 21, incoming: 3, outgoing: 18 },
+    { date: '11-30 周日', total: 16, incoming: 2, outgoing: 14 },
+    { date: '12-01 周二', total: 36, incoming: 7, outgoing: 29 }
+  ],
+  month: [
+    { date: '11-25', total: 42, incoming: 6, outgoing: 36 },
+    { date: '11-26', total: 48, incoming: 8, outgoing: 40 },
+    { date: '11-27', total: 39, incoming: 5, outgoing: 34 },
+    { date: '11-28', total: 52, incoming: 9, outgoing: 43 },
+    { date: '11-29', total: 21, incoming: 3, outgoing: 18 },
+    { date: '11-30', total: 16, incoming: 2, outgoing: 14 },
+    { date: '12-01', total: 36, incoming: 7, outgoing: 29 }
+  ]
+};
+
+/* ============ 运行态 ============ */
+let state = { mode: 'day', total: 36, incoming: 7, outgoing: 29, target: 50, reached: false };
+let currentState = 'normal';
+let celebrateTimer = null;
+
+/* ============ 基础工具 ============ */
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>t.classList.remove('on'), 1800);
+}
+
+function go(name){
+  document.getElementById('device').scrollTop = 0;
+}
+
+function setTheme(v){
+  document.documentElement.dataset.theme = v;
+  document.getElementById('themeSel').value = v;
+}
+
+/* ============ 状态切换（正常/空/加载/错误/权限） ============ */
+function setState(v){
+  currentState = v;
+  ['normal','empty','loading','error','forbidden'].forEach(k=>{
+    document.getElementById('view-'+k).classList.toggle('on', k===v);
+  });
+}
+
+/* ============ 视图渲染 ============ */
+function render(){
+  document.getElementById('bigTotal').textContent = state.total;
+  document.getElementById('inNum').textContent = state.incoming;
+  document.getElementById('outNum').textContent = state.outgoing;
+  const pct = state.target > 0 ? Math.min(100, Math.round(state.total*100/state.target)) : 0;
+  document.getElementById('progressBar').style.width = pct + '%';
+  document.getElementById('targetInfo').textContent = `目标：${state.total} / ${state.target}`;
+  document.getElementById('reachedBadge').style.display = state.reached ? 'inline-flex' : 'none';
+
+  const title = state.mode==='week' ? '本周总通话' : state.mode==='month' ? '本月总通话' : '今日总通话';
+  document.getElementById('periodTitle').textContent = title;
+  document.getElementById('periodSub').textContent = state.mode==='day' ? '目标进度实时更新' : '周期汇总与按天明细';
+
+  document.getElementById('detailWrap').style.display = state.mode==='day' ? 'none' : 'block';
+  if (state.mode !== 'day') renderDetails();
+}
+
+function renderDetails(){
+  const rows = state.mode==='week' ? DEMO.week : DEMO.month;
+  document.getElementById('detailRows').innerHTML = rows.map(r=>`
+    <div class="tr">
+      <span class="cell-date">${r.date}</span>
+      <span>${r.total}</span><span>${r.incoming}</span><span>${r.outgoing}</span>
+    </div>`).join('');
+}
+
+function selectMode(mode){
+  state.mode = mode;
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on', b.dataset.mode===mode));
+  render();
+}
+
+/* ============ 交互动作 ============ */
+function addCall(){
+  state.total += 1; state.outgoing += 1;
+  render();
+  if (state.total >= state.target && !state.reached){
+    state.reached = true;
+    render();
+    setTimeout(showCelebration, 350); // 模拟跨过目标线后弹出庆祝
+  }
+}
+
+function saveSettings(){
+  const t = parseInt(document.getElementById('inpTarget').value, 10);
+  const d = parseInt(document.getElementById('inpDedup').value, 10);
+  if (!isNaN(t) && t > 0) state.target = t;
+  if (isNaN(d)) document.getElementById('inpDedup').value = 5;
+  render();
+  toast('设置已保存');
+}
+
+function refreshStats(){
+  toast('统计已刷新（原型演示）');
+}
+
+/* ============ 庆祝浮层 + 礼花 ============ */
+const fx = { raf: null, particles: [], canvas: null, ctx: null, w: 0, h: 0 };
+
+function showCelebration(){
+  const ov = document.getElementById('celebration');
+  ov.classList.add('on');
+  document.getElementById('celeMsg').textContent = `今日已完成 ${state.total} 次通话，太棒了 🎉`;
+  launchFireworks();
+  celebrateTimer = setTimeout(dismissCelebration, 4000);
+}
+
+function dismissCelebration(){
+  const ov = document.getElementById('celebration');
+  ov.classList.remove('on');
+  if (celebrateTimer){ clearTimeout(celebrateTimer); celebrateTimer = null; }
+  stopFx();
+}
+
+function stopFx(){
+  if (fx.raf) cancelAnimationFrame(fx.raf);
+  fx.raf = null; fx.particles = [];
+}
+
+function launchFireworks(){
+  const canvas = document.getElementById('fxCanvas');
+  const device = document.getElementById('device');
+  fx.canvas = canvas; fx.ctx = canvas.getContext('2d');
+  fx.w = canvas.width = device.clientWidth;
+  fx.h = canvas.height = device.clientHeight;
+  stopFx();
+
+  const origins = [[0.25,0.22],[0.75,0.22],[0.5,0.16]];
+  const colors = ['#FF5A3C','#FFB020','#16A34A','#2563EB','#7C5CFF','#FF7EB6'];
+  origins.forEach(([ox,oy], bi)=>{
+    for (let i=0;i<26;i++){
+      const angle = Math.random()*Math.PI*2;
+      const speed = 2 + Math.random()*3.5;
+      fx.particles.push({
+        x: fx.w*ox, y: fx.h*oy,
+        vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed - 1.5,
+        size: 3 + Math.random()*4,
+        color: colors[(bi+i)%colors.length],
+        angle: Math.random()*Math.PI, spin: (Math.random()-.5)*0.2,
+        life: 1, decay: 0.012 + Math.random()*0.012,
+        shape: ['circle','rect','star'][i%3]
+      });
+    }
+  });
+  fx.raf = requestAnimationFrame(fxLoop);
+}
+
+function fxLoop(){
+  const { ctx, w, h, particles } = fx;
+  ctx.clearRect(0,0,w,h);
+  particles.forEach(p=>{
+    p.vy += 0.06; p.vx *= 0.99; p.vy *= 0.99;
+    p.x += p.vx; p.y += p.vy; p.angle += p.spin; p.life -= p.decay;
+    if (p.life <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.translate(p.x, p.y); ctx.rotate(p.angle);
+    if (p.shape === 'circle'){
+      ctx.beginPath(); ctx.arc(0,0,p.size/2,0,Math.PI*2); ctx.fill();
+    } else if (p.shape === 'rect'){
+      ctx.fillRect(-p.size/2,-p.size/2,p.size,p.size*0.7);
+    } else {
+      ctx.beginPath();
+      for (let s=0;s<5;s++){
+        const a = s*Math.PI*2/5 - Math.PI/2;
+        const a2 = a + Math.PI/5;
+        ctx.lineTo(Math.cos(a)*p.size, Math.sin(a)*p.size);
+        ctx.lineTo(Math.cos(a2)*p.size*0.45, Math.sin(a2)*p.size*0.45);
+      }
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  });
+  fx.particles = particles.filter(p=>p.life>0 && p.y < h+20);
+  if (fx.particles.length){ fx.raf = requestAnimationFrame(fxLoop); }
+  else ctx.clearRect(0,0,w,h);
+}
+
+/* 评审辅助：工具条额外按钮（重播礼花 / 模拟来电）注入 */
+const tb = document.querySelector('.toolbar');
+const demoBar = document.createElement('div');
+demoBar.style.cssText = 'display:flex;gap:8px;align-items:center';
+demoBar.innerHTML = `
+  <button class="btn sm primary" onclick="addCall()">模拟一通来电</button>
+  <button class="btn sm" onclick="showCelebration()">重播礼花</button>`;
+tb.insertBefore(demoBar, tb.querySelector('.sp'));
+
+render();
+</script>
+</body>
+</html>
