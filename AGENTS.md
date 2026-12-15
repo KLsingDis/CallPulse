@@ -1,55 +1,99 @@
-# 小米外呼统计
+# AGENTS.md
 
-## 项目定位
+## Project Overview
 
-原生 Android 通话统计 App，读取本地 Call Log，支持日、周、月汇总及周/月按天明细。
+小米外呼统计（CallPulse）：原生 Android 通话统计 App，读取本地 Call Log，支持日、周、月汇总及周/月按天明细，并可选地把当日通话统计上报到服务器。
 
-## 如何运行
+- 谁在用：门店一线人员按天看自己的外呼量；主管/总部通过服务端写入的飞书月度文档看汇总。
+- 交付形态：同一个 APK 分发给不同门店，服务器地址、令牌、上报时隙全部由使用者在设置页配置，APK 不内置。
+- 当前状态：版本 `1.4.2`、`versionCode=7`（以根目录 `gradle.properties` 为准）；已实现日/周/月切换、按天明细、每日目标提醒、MVVM 分层、Android 13+ 通知权限、多时隙自动上报（服务器 API / 飞书群机器人两种模式）。
+- 本期不做：桌面 Widget、CSV/Excel 导出、自定义黑名单、权限与旋转的 instrumented UI 测试（见 `docs/prd.md` 第 5 节）。
+- 需求与范围见 `docs/prd.md`，实现细节见 `docs/spec.md`，架构规则见 `docs/architecture.md`。
 
-- 使用 JDK 17、Android SDK API 34；Gradle 通过仓库自带 wrapper（8.4）或本地 `tools/gradle-8.4`（`tools/` 不提交到远端）。
-- 构建 Debug APK：`gradlew.bat :app:assembleDebug`。
-- 单元测试：`gradlew.bat :app:testDebugUnitTest`；静态检查：`gradlew.bat :app:lintDebug :app:ktlintCheck`。
-- APK 输出在 `app/build/outputs/apk/debug/app-debug.apk`。
-- Windows 路径含中文时，测试 worker 可能报 `ClassNotFoundException`，先用 `subst X: <仓库盘符>` 映射再用 `X:\call-pulse` 执行。
-- CI：`.workflow/android-ci.yml`（Gitee Go，需在仓库流水线页启用）与 `.github/workflows/android-ci.yml`（GitHub 镜像）；两者都跑单测 + lint + assembleDebug。
-- 依赖版本统一在 `gradle/libs.versions.toml`；Release 已开启 R8 与资源压缩，规则在 `app/proguard-rules.pro`。
-- 真机回归清单：`docs/manual-test-checklist.md`。
+## Stack
 
-## 技术栈
+- Kotlin 1.9.20 + Android Views/XML + ViewBinding；AGP 8.1.4，compileSdk 34 / targetSdk 34 / minSdk 26，Java 17。
+- AndroidX + Material 1.11.0 + ConstraintLayout 2.1.4 + WorkManager 2.9.0；JVM 单测 JUnit 4.13.2 + coroutines-test 1.7.3。
+- 唯一在用的服务端：`server/`（FastAPI 0.115.6 + SQLite + 飞书同步，Python 依赖见 `server/requirements.txt`）。
+- 依赖版本统一登记在 `gradle/libs.versions.toml`，不要在模块里写死版本。
+- 不引入：DI 框架（用手写 `AppContainer`）、Room/Flow 数据流（CallLog 是系统只读数据，每次刷新重查）——理由见 `docs/decisions/0002-手写依赖容器不引入DI框架.md`。
 
-- Kotlin + Android Views/XML + ViewBinding
-- AndroidX、Material 3、ConstraintLayout
-- 最低 Android API 26，目标 API 34
+## Commands
 
-## 目录与约定
+| 目的 | 命令 |
+|---|---|
+| 构建 Debug APK | `.\gradlew.bat :app:assembleDebug`（产物 `app/build/outputs/apk/debug/app-debug.apk`） |
+| 跑全部单测 | `.\gradlew.bat :app:testDebugUnitTest`（报告 `app/build/reports/tests/testDebugUnitTest/index.html`） |
+| 只跑一个测试类 | `.\gradlew.bat :app:testDebugUnitTest --tests "com.example.callcounter.domain.CallLogProcessorTest"` |
+| 静态检查 | `.\gradlew.bat :app:ktlintCheck :app:lintDebug` |
+| 构建签名 Release | `.\gradlew.bat :app:assembleRelease`（需 `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD`） |
+| 一键发版 | `.\scripts\release.ps1 -VersionName <x.y.z> -VersionCode <n> -ReleaseNotes "<说明>"` |
+| 配置签名环境变量 | `.\scripts\set-release-env.ps1` |
+| 服务端测试 | `cd server; python -m unittest discover -s tests -t . -v` |
+| 服务端运维 CLI | `cd server; python -m app.cli`（discover / inspect / sync） |
 
-架构为 MVVM 分层，依赖只能 `ui → data/domain`，`domain` 不依赖 Android。详见 `docs/architecture.md`。
+- 可用本地 Gradle 兜底：`.\tools\gradle-8.4\bin\gradle.bat :app:assembleDebug`（`tools/` 不入库）。
+- Windows 路径含中文时，Gradle 8.4 测试 worker 可能报 `ClassNotFoundException`：先用 `subst X: "E:\代码块"` 映射，再从 `X:\call-pulse` 执行；不要为此改代码。
+- CI：`.workflow/android-ci.yml`（Gitee Go）、`.github/workflows/android-ci.yml`（GitHub 安卓）、`.github/workflows/server-ci.yml`（服务端）。
 
-- 页面入口（只做渲染/权限/通知）：`app/src/main/java/com/example/callcounter/MainActivity.kt`
-- 状态与事件：`ui/main/MainViewModel.kt`、`MainUiState.kt`、`MainUiEvent.kt`
-- 统计口径与纯函数：`domain/CallLogRules.kt`、`domain/CallLogProcessor.kt`、`domain/StatsPeriods.kt`
-- 通话查询：`data/source/CallLogSource.kt`；统计聚合：`data/repo/StatsRepository.kt`
-- 设置抽象：`data/prefs/SettingsStore.kt`（`util/PrefsHelper.kt` 仅作存储实现）
-- 依赖装配：`di/AppContainer.kt` + `CallPulseApp.kt`
-- 飞书上报功能：`work/ReportWorker.kt`（WorkManager 任务）、`receiver/`（开机/闹钟重排）、`net/ReportClient.kt`；服务端为 `server/`（FastAPI）。
-- 团队上报服务端骨架：`server/team-upload/`（Flask + SQLite，独立要求与测试，与飞书服务互不依赖）。
-- 统计模型：`data/model/`；单元测试：`app/src/test/java/com/example/callcounter/`
-- 布局与字符串资源：`app/src/main/res/`
-- 版本号只在根目录 `gradle.properties` 的 `app.versionCode` 和 `app.versionName` 中维护。
-- Release 签名密码只通过环境变量提供，不得写入 Gradle 文件或提交到远端。
-- 统一签名密钥（严禁重新生成新密钥）：主密钥与备份位于 `~/.callpulse/release-callpulse.keystore`（与 `app/keystore/release.keystore` 为同一份文件，SHA-256 指纹前缀 `a694d9a6`）；口令通过用户级环境变量 `RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD` 提供（缺省时可用 `scripts/set-release-env.ps1` 配置）。`app/build.gradle.kts` 与 `scripts/release.ps1` 会按 `RELEASE_KEYSTORE_PATH` → `app/keystore/release.keystore` → `~/.callpulse/release-callpulse.keystore` 自动查找；当本机环境变量完整时，`debug` 与 `release` 构建自动复用同一套签名，方便直接覆盖安装。
-- 新版本安装包作为 Gitee Release asset 上传，不提交 APK 到源码仓库；发布前必须同步递增版本号并构建签名 Release APK。
-- 自动发版入口：`scripts/release.ps1`；要求显式传入 `-VersionName` 和 `-VersionCode`，并使用 `GITEE_TOKEN` 与 Release 签名环境变量。
-- 统计必须沿用短号过滤和去重配置；周从周一开始，月从当月 1 日开始。
-- 禁止在 Activity/布局层计算统计；改口径必须同步更新 `CallLogProcessorTest`、`StatsPeriodsTest` 和 `docs/architecture.md`。
+## Repo Map
 
-## 当前状态与下一步
+```
+app/src/main/java/com/example/callcounter/
+├── CallPulseApp.kt / MainActivity.kt   # Application + 视图层（渲染/权限/通知/引导）
+├── di/AppContainer.kt                  # 手写依赖容器
+├── domain/                             # 纯逻辑，无 Android 依赖：CallLogRules、CallLogProcessor、StatsPeriods、ReportSlots、ReportConfig
+├── data/                               # model/（不可变数据）、prefs/（SettingsStore）、repo/（StatsRepository）、source/（CallLog 查询，唯一碰 ContentResolver 的地方）
+├── net/ReportClient.kt                 # 服务器 API / 群机器人 webhook
+├── work/、receiver/                    # ReportScheduler（闹钟）、ReportWorker（任务）、开机/闹钟接收器
+├── ui/main/                            # MainUiState / MainUiEvent / MainViewModel
+└── util/                               # NotificationHelper、PrefsHelper（仅存储实现）
+app/src/test/java/com/example/callcounter/   # JVM 单测（domain / data / ui / net）
+server/                                 # FastAPI + SQLite + 飞书同步（app/、tests/）
+scripts/                                # release.ps1、set-release-env.ps1
+docs/                                   # 需求、规格、架构、飞书自动化、真机清单、图标概念
+archive/                                # 已冻结的早期方案与设计原型，见 Guardrails
+```
 
-- 当前版本：`1.3.0`，`versionCode=4`。
-- 已实现日/周/月切换、周/月按天明细、每日目标和通话记录权限处理。
-- 已完成 MVVM 分层重构：ViewModel + Repository + 纯领域逻辑 + 手写依赖容器，JVM 单元测试覆盖过滤、去重、周期边界与状态事件。
-- 已补齐 Android 13+ 通知权限、永久拒绝权限后的系统设置引导，以及 lint/ktlint 与 R8 Release 构建。
-- 已实现可选的每日 18:30 飞书自动上报：支持“App → 群机器人 webhook → 自建机器人事件订阅”和“App → 服务器 API”两种方式；服务端按“人员 + 日期”写入月度日报，并自动发现每月新文档。
-- 构建验证：`assembleDebug`、`assembleRelease`（R8）、`testDebugUnitTest`、`lintDebug`、`ktlintCheck` 均通过。
-- 自动化部署与飞书权限步骤见 `docs/feishu-automation.md`；团队上报方案调研见 `docs/team-upload/`。
-- 后续可选：桌面 Widget、CSV/Excel 导出、自定义黑名单。
+## Conventions
+
+- 架构为 MVVM 分层，依赖方向只能 `ui → data/domain`，`domain` 不依赖 Android；详见 `docs/architecture.md`。
+- 禁止在 Activity/布局层计算统计；统计口径只改 `domain/`。
+- 改统计口径必须同步更新 `CallLogProcessorTest`、`StatsPeriodsTest` 和 `docs/architecture.md`。
+- 上报配置校验统一走 `domain/ReportConfigValidator`，不要在 Activity 里复制一份。
+- 所有可渲染数据放 `MainUiState`（`StateFlow`），一次性行为走 `Channel` + `MainUiEvent`。
+- 新增依赖先在 `gradle/libs.versions.toml` 登记；新数据源实现 `StatsRepository` 并在 `AppContainer` 替换。
+- 版本号只在根目录 `gradle.properties` 的 `app.versionCode` / `app.versionName` 维护。
+- 文案放 `res/values`（中文默认）与 `res/values-en`；不要硬编码字符串。
+
+## Guardrails
+
+- 签名密钥严禁重新生成：主密钥与备份在 `~/.callpulse/release-callpulse.keystore`（与 `app/keystore/release.keystore` 同一份，SHA-256 指纹前缀 `a694d9a6`）；口令只走环境变量 `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD`（查找顺序 `RELEASE_KEYSTORE_PATH` → `app/keystore/release.keystore` → `~/.callpulse/...`）。
+- 不得把口令、令牌、keystore 写入 Gradle 文件或提交到远端；`PrefsHelper` 不内置任何服务器地址与令牌。
+- 不把 APK 提交到源码仓库；新版本作为 Gitee Release asset 上传，发布前必须递增版本号。
+- 飞书 app secret 不得嵌入 APK；服务端凭证只放 `server/.env`（不入库）。
+- `archive/` 是冻结的早期方案，不是当前实现依据，不要在其中开发；其中 `team-upload-server` 不可运行。
+- 不要修改 `app/build/`、`.gradle/` 等构建产物；不要为绕过中文路径问题改代码，用 `subst` 映射盘符。
+
+## Done When
+
+- [ ] `.\gradlew.bat :app:testDebugUnitTest` 通过
+- [ ] `.\gradlew.bat :app:ktlintCheck :app:lintDebug` 无错误
+- [ ] `.\gradlew.bat :app:assembleDebug` 产出 `app-debug.apk`
+- [ ] 改了统计口径：`CallLogProcessorTest` / `StatsPeriodsTest` 已补用例
+- [ ] 改了权限、旋转、深浅色、中英文：按 `docs/manual-test-checklist.md` 在真机走一遍
+- [ ] 改了上报链路：服务端用例通过，并在真机完成一次实际上报
+- [ ] 文档与实现一致：`docs/spec.md` 的字段/接口、`docs/prd.md` 的范围、本文件的 Repo Map 均已同步
+
+## Docs
+
+| 文件 | 内容 |
+|---|---|
+| `docs/prd.md` | 做什么、为什么、范围与指标口径 |
+| `docs/spec.md` | 数据模型、设置字段、接口、状态机、权限、验证命令 |
+| `docs/tasks.md` | 下一步任务与验收判据 |
+| `docs/decisions/` | 关键决策记录（ADR） |
+| `docs/architecture.md` | MVVM 分层、统计口径表、测试策略、扩展指引 |
+| `docs/feishu-automation.md` | 飞书侧自动化部署与权限步骤 |
+| `docs/manual-test-checklist.md` | 真机回归清单 |
+| `docs/DESIGN.md` | 界面与视觉设计说明 |

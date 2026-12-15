@@ -41,6 +41,8 @@ app/src/main/java/com/example/callcounter/
 ├── domain/
 │   ├── CallLogRules.kt          # 统计口径：去重窗口、短号开关与阈值
 │   ├── CallLogProcessor.kt      # 纯函数：过滤 → 排序 → 去重 → 汇总/按天
+│   ├── ReportConfig.kt          # 上报表单归一化与校验（纯函数）
+│   ├── ReportSlots.kt           # 上报时隙解析、工作时段裁剪
 │   ├── StatsPeriods.kt          # 周从周一、月从 1 日
 │   └── StatsViewMode.kt         # DAY / WEEK / MONTH
 ├── data/
@@ -48,13 +50,16 @@ app/src/main/java/com/example/callcounter/
 │   ├── prefs/SettingsStore.kt   # 设置抽象 + SharedPreferences 实现
 │   ├── repo/StatsRepository.kt  # 统计仓库接口与默认实现
 │   └── source/CallLogSource.kt  # CallLog Provider 查询
+├── net/ReportClient.kt          # 服务器 API / 群机器人 webhook 客户端
+├── work/                        # ReportScheduler（闹钟）、ReportWorker（任务）
+├── receiver/                    # 开机/时间变更/闹钟广播接收器
 ├── ui/main/
 │   ├── MainUiState.kt           # 单一状态源
 │   ├── MainUiEvent.kt           # 通知达成、设置已保存
 │   └── MainViewModel.kt         # 状态编排 + Factory
 └── util/
     ├── NotificationHelper.kt
-    └── PrefsHelper.kt           # 仅作为 SettingsStore 的存储实现
+    └── PrefsHelper.kt           # 仅作为 SettingsStore 与上报配置的存储实现
 ```
 
 ## 3. 状态与事件
@@ -85,6 +90,7 @@ app/src/main/java/com/example/callcounter/
 | 领域逻辑 | 纯 JVM 单测，无 Android 依赖 | `app/src/test/.../domain` |
 | Repository | 注入假 `CallLogSource` + 固定 `Clock` + 测试调度器 | `.../data/repo` |
 | ViewModel | 假 Repository / 假 SettingsStore + `Dispatchers.setMain` | `.../ui/main` |
+| 上报配置/时隙 | 纯 JVM 单测 | `ReportConfigTest.kt`、`ReportSlotsTest.kt` |
 | UI | 人工验收（权限、旋转、深浅色、中英文） | 真机 |
 
 执行：
@@ -102,7 +108,8 @@ app/src/main/java/com/example/callcounter/
 - **新增统计字段**（如通话时长/接通数）：先改 `CallStats` → `CallLogProcessor` → 加单测 → 最后改 UI，禁止在 Activity 里计算。
 - **新数据来源**（Room、服务端）：实现 `StatsRepository`，在 `AppContainer` 替换即可，ViewModel 与 UI 不动。
 - **新增页面**：沿用 `ui/<feature>` + `MainViewModel` 的 State/Event 模式；跨页面共享逻辑放 `domain`，不要互相引用 ViewModel。
-- **接入上报/WorkManager**：见 `docs/team-upload/03-Android端设计.md`；网络与队列应作为新的 `data/repo`，复用 `domain` 的口径。
+- **修改上报配置/校验**：表单纯函数是 `domain/ReportConfig.kt`（`ReportConfigValidator` + `ReportConfigTest`）；时隙解析是 `domain/ReportSlots.kt`；网络发送在 `net/ReportClient.kt`，调度与执行在 `work/`、`receiver/`；服务端在 `server/`（FastAPI + 飞书）。不要照搬 `archive/` 下的早期设计稿。
+- **测试**：Android 单测 `gradlew.bat :app:testDebugUnitTest`；服务端在 `server/` 下 `python -m unittest discover -s tests -t . -v`。
 
 ## 7. 权限与通知
 
@@ -132,4 +139,5 @@ app/src/main/java/com/example/callcounter/
 
 - 使用手写 `AppContainer` 而非 Hilt：依赖只有一个仓库和一个设置存储，引入 DI 框架收益不足。
 - 未引入 Room/协程 Flow 数据流：CallLog 是系统只读数据，每次刷新重新查询即可，避免缓存一致性问题。
-- 领域模型仍放在 `data/model`，避免一次性大迁移；后续新增纯领域模型可移到 `domain/model`。
+- 领域模型仍放在 `data/model`，避免一次性大迁移；因此 `domain/CallLogProcessor.kt` 目前会引用 `data/model` 下的不可变模型，这是已知的过渡形态；后续新增纯领域模型可放到 `domain/model`。
+- 早期 `team-upload` 服务端与 UI 原型已冻结在 `archive/`，不参与构建与测试。

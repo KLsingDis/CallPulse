@@ -130,11 +130,6 @@ class MainViewModel(
 
     private fun todayString(): String = LocalDate.now(clock).toString()
 
-    private fun UserSettings.toRules() = CallLogRules(
-        dedupMinutes = dedupMinutes,
-        filterShortNumbers = filterShortNumbers
-    )
-
     /**
      * 统计口径的时段参数由 PrefsHelper 提供（不是 UserSettings）：
      * 时段属于「上报配置」而非「统计偏好」，两者在设置页也分属不同区块。

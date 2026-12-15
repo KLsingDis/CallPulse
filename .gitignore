@@ -2,7 +2,10 @@
 build/
 app/build/
 local.properties
-tools/
+
+# Local Gradle distribution, only at repository root.
+# Keep this anchored so source directories such as server/app/tools are never ignored.
+/tools/
 
 # Local signing material and credentials must never be committed.
 app/keystore/*.keystore
@@ -14,10 +17,18 @@ app/keystore/*.keystore
 .idea/
 *.iml
 
+# Local build outputs
+dist/
+
+# Python caches and local environments
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.venv/
+server/logs/
+
 # Companion server local state and secrets
-server/.venv/
 server/.env
 server/data/
-server/__pycache__/
-server/app/__pycache__/
-server/tests/__pycache__/

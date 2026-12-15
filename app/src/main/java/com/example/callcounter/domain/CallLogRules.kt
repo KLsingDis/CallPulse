@@ -30,4 +30,3 @@ data class CallLogRules(
     val hasWindow: Boolean
         get() = windowStartMinuteOfDay != null && windowEndMinuteOfDay != null
 }
-

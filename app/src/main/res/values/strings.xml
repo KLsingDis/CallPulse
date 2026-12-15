@@ -78,7 +78,7 @@
     <string name="report_https_required">正式版必须使用 https:// 地址</string>
     <string name="report_uploading">正在上报…</string>
     <string name="report_exact_alarm_title">需要精确闹钟权限</string>
-    <string name="report_exact_alarm_message">为保证每天 18:30 准时上报，请允许本应用设置精确闹钟。</string>
+    <string name="report_exact_alarm_message">为保证定时上报准时触发，请允许本应用设置精确闹钟。</string>
     <string name="report_exact_alarm_go">去授权</string>
     <string name="report_hint">小米手机请在系统设置中允许“自启动”，并把省电策略设为“无限制”。开启后只发送姓名、日期和去电数量。</string>
     <string name="report_times_hint">上报节点（逗号分隔，如 10:30,18:30）</string>

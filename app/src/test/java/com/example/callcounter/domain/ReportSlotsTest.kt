@@ -121,11 +121,11 @@ class CallLogTimeWindowTest {
     @Test
     fun `window excludes calls outside work hours`() {
         val items = listOf(
-            callAt(hour = 8, minute = 0),    // 上班前
-            callAt(hour = 9, minute = 30),   // 边界内（起始）
+            callAt(hour = 8, minute = 0), // 上班前
+            callAt(hour = 9, minute = 30), // 边界内（起始）
             callAt(hour = 14, minute = 0),
-            callAt(hour = 18, minute = 30),  // 边界内（结束）
-            callAt(hour = 21, minute = 0)    // 下班后
+            callAt(hour = 18, minute = 30), // 边界内（结束）
+            callAt(hour = 21, minute = 0) // 下班后
         )
         val rules = CallLogRules(
             dedupMinutes = 5,

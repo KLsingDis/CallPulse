@@ -61,19 +61,27 @@ object ReportScheduler {
             try {
                 if (exactAllowed) {
                     alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent
+                        AlarmManager.RTC_WAKEUP,
+                        triggerAt,
+                        pendingIntent
                     )
                 } else {
                     alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent
+                        AlarmManager.RTC_WAKEUP,
+                        triggerAt,
+                        pendingIntent
                     )
                 }
             } catch (_: SecurityException) {
                 alarmManager.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAt,
+                    pendingIntent
                 )
             }
         }
+
+        prefs.scheduledSlots = ReportSlots.serialize(slots)
 
         // 兜底：只排一个，排在最后一个时隙之后 10 分钟
         val lastSlot = slots.maxOf { it.minuteOfDay }
@@ -92,14 +100,21 @@ object ReportScheduler {
     fun cancel(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         cancelAlarms(alarmManager, context)
+        PrefsHelper(context).scheduledSlots = ""
         WorkManager.getInstance(context).cancelUniqueWork(FALLBACK_NAME)
     }
 
-    /** 遍历所有可能的时隙取消；用当前配置 + 默认配置两套都扫一遍。 */
+    /**
+     * 遍历所有可能排过的时隙取消：
+     * 当前配置 + 上次实际排程 + 默认配置，避免改节点后旧自定义闹钟残留。
+     */
     private fun cancelAlarms(alarmManager: AlarmManager, context: Context) {
         val prefs = PrefsHelper(context)
-        val labels = (ReportSlots.parse(prefs.reportTimes) +
-            ReportSlots.parse(ReportSlots.DEFAULT_SLOTS))
+        val labels = (
+            ReportSlots.parse(prefs.reportTimes) +
+                ReportSlots.parse(prefs.scheduledSlots) +
+                ReportSlots.parse(ReportSlots.DEFAULT_SLOTS)
+            )
             .map { it.minuteOfDay }
             .distinct()
         labels.forEach { minute ->

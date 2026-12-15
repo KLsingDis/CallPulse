@@ -8,10 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -26,7 +24,11 @@ import androidx.work.WorkManager
 import com.example.callcounter.data.model.CallDayStats
 import com.example.callcounter.data.prefs.UserSettings
 import com.example.callcounter.databinding.ActivityMainBinding
+import com.example.callcounter.databinding.ItemPeriodDetailRowBinding
 import com.example.callcounter.di.AppContainer
+import com.example.callcounter.domain.ReportConfig
+import com.example.callcounter.domain.ReportConfigError
+import com.example.callcounter.domain.ReportConfigValidator
 import com.example.callcounter.domain.ReportSlots
 import com.example.callcounter.domain.StatsViewMode
 import com.example.callcounter.ui.main.MainUiEvent
@@ -145,7 +147,7 @@ class MainActivity : AppCompatActivity() {
         binding.toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.action_settings -> {
-                    binding.scrollView.smoothScrollTo(0, binding.cardSettings.top)
+                    binding.scrollView.smoothScrollTo(0, binding.settingsCard.root.top)
                     true
                 }
                 R.id.action_guide -> {
@@ -167,41 +169,41 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        binding.btnSave.setOnClickListener {
+        binding.settingsCard.btnSave.setOnClickListener {
             viewModel.saveSettings(
-                rawTarget = binding.etTarget.text.toString(),
-                rawDedupMinutes = binding.etDedup.text.toString(),
-                filterShortNumbers = binding.switchFilterShort.isChecked
+                rawTarget = binding.settingsCard.etTarget.text.toString(),
+                rawDedupMinutes = binding.settingsCard.etDedup.text.toString(),
+                filterShortNumbers = binding.settingsCard.switchFilterShort.isChecked
             )
             saveUploadSettings()
         }
         binding.btnRefresh.setOnClickListener { refreshStats() }
-        binding.btnUploadNow.setOnClickListener { uploadNow() }
-        binding.switchUseBot.setOnCheckedChangeListener { _, _ ->
+        binding.reportCard.btnUploadNow.setOnClickListener { uploadNow() }
+        binding.reportCard.switchUseBot.setOnCheckedChangeListener { _, _ ->
             updateReportModeVisibility()
         }
     }
 
     private fun loadUploadSettings() {
-        binding.switchUpload.isChecked = prefs.reportEnabled
-        binding.switchUseBot.isChecked = prefs.reportMode == PrefsHelper.MODE_BOT
-        binding.etPersonName.setText(prefs.personName)
-        binding.etServerUrl.setText(prefs.serverUrl)
-        binding.etReportToken.setText(prefs.reportToken)
-        binding.etBotWebhook.setText(prefs.botWebhookUrl)
+        binding.reportCard.switchUpload.isChecked = prefs.reportEnabled
+        binding.reportCard.switchUseBot.isChecked = prefs.reportMode == PrefsHelper.MODE_BOT
+        binding.reportCard.etPersonName.setText(prefs.personName)
+        binding.reportCard.etServerUrl.setText(prefs.serverUrl)
+        binding.reportCard.etReportToken.setText(prefs.reportToken)
+        binding.reportCard.etBotWebhook.setText(prefs.botWebhookUrl)
         // 2026-12-01：工作时段与上报节点（门店可自定义）
-        binding.etReportTimes.setText(prefs.reportTimes)
-        binding.etWorkStart.setText(prefs.workStart)
-        binding.etWorkEnd.setText(prefs.workEnd)
-        binding.switchOnlyWorkHours.isChecked = prefs.onlyWorkHours
+        binding.reportCard.etReportTimes.setText(prefs.reportTimes)
+        binding.reportCard.etWorkStart.setText(prefs.workStart)
+        binding.reportCard.etWorkEnd.setText(prefs.workEnd)
+        binding.reportCard.switchOnlyWorkHours.isChecked = prefs.onlyWorkHours
         updateReportModeVisibility()
         updateUploadStatus()
     }
 
     private fun updateReportModeVisibility() {
-        val botMode = binding.switchUseBot.isChecked
-        binding.layoutServerFields.isVisible = !botMode
-        binding.layoutBotFields.isVisible = botMode
+        val botMode = binding.reportCard.switchUseBot.isChecked
+        binding.reportCard.layoutServerFields.isVisible = !botMode
+        binding.reportCard.layoutBotFields.isVisible = botMode
     }
 
     private fun observeUploadWork() {
@@ -212,7 +214,7 @@ class MainActivity : AppCompatActivity() {
                 when (info.state) {
                     WorkInfo.State.ENQUEUED,
                     WorkInfo.State.RUNNING ->
-                        binding.tvUploadStatus.setText(R.string.report_uploading)
+                        binding.reportCard.tvUploadStatus.setText(R.string.report_uploading)
 
                     WorkInfo.State.SUCCEEDED,
                     WorkInfo.State.FAILED ->
@@ -266,14 +268,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderSettings(settings: UserSettings) {
         val target = settings.targetCount.toString()
-        if (binding.etTarget.text?.toString() != target) {
-            binding.etTarget.setText(target)
+        if (binding.settingsCard.etTarget.text?.toString() != target) {
+            binding.settingsCard.etTarget.setText(target)
         }
         val dedup = settings.dedupMinutes.toString()
-        if (binding.etDedup.text?.toString() != dedup) {
-            binding.etDedup.setText(dedup)
+        if (binding.settingsCard.etDedup.text?.toString() != dedup) {
+            binding.settingsCard.etDedup.setText(dedup)
         }
-        binding.switchFilterShort.isChecked = settings.filterShortNumbers
+        binding.settingsCard.switchFilterShort.isChecked = settings.filterShortNumbers
     }
 
     private fun handleEvent(event: MainUiEvent) {
@@ -310,81 +312,69 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderPeriodDetails(state: MainUiState) {
         val showDetails = state.mode != StatsViewMode.DAY
-        binding.layoutPeriodDetails.isVisible = showDetails
+        binding.periodDetails.root.isVisible = showDetails
         if (!showDetails) {
             lastRenderedDaily = emptyList()
             return
         }
-        binding.tvDetailTotalSum.text = state.summary.total.toString()
-        binding.tvDetailIncomingSum.text = state.summary.incoming.toString()
-        binding.tvDetailOutgoingSum.text = state.summary.outgoing.toString()
+        binding.periodDetails.tvDetailTotalSum.text = state.summary.total.toString()
+        binding.periodDetails.tvDetailIncomingSum.text = state.summary.incoming.toString()
+        binding.periodDetails.tvDetailOutgoingSum.text = state.summary.outgoing.toString()
         if (state.daily == lastRenderedDaily) return
         lastRenderedDaily = state.daily
 
-        binding.periodDetailsRows.removeAllViews()
+        val rows = binding.periodDetails.periodDetailsRows
+        rows.removeAllViews()
         state.daily.forEachIndexed { index, day ->
-            binding.periodDetailsRows.addView(createDetailRow(day))
+            val row = ItemPeriodDetailRowBinding.inflate(layoutInflater, rows, false)
+            row.tvDate.text = day.date
+            row.tvTotal.text = day.total.toString()
+            row.tvIncoming.text = day.incoming.toString()
+            row.tvOutgoing.text = day.outgoing.toString()
+            rows.addView(row.root)
             if (index < state.daily.lastIndex) {
                 val divider = View(this).apply {
                     setBackgroundColor(getColor(R.color.detail_divider))
                 }
-                binding.periodDetailsRows.addView(divider, LinearLayout.LayoutParams(-1, 1))
+                rows.addView(divider, LinearLayout.LayoutParams(-1, 1))
             }
         }
     }
 
-    private fun createDetailRow(day: CallDayStats): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(12, 14, 12, 14)
-        }
-        addCell(row, day.date, Gravity.START, weight = 1.4f, singleLine = true)
-        addCell(row, day.total.toString(), Gravity.CENTER)
-        addCell(row, day.incoming.toString(), Gravity.CENTER, colorRes = R.color.incoming_color)
-        addCell(row, day.outgoing.toString(), Gravity.CENTER, colorRes = R.color.outgoing_color)
-        return row
-    }
+    private fun readReportConfig(): ReportConfig = ReportConfig.fromInput(
+        person = binding.reportCard.etPersonName.text?.toString().orEmpty(),
+        botMode = binding.reportCard.switchUseBot.isChecked,
+        webhookUrl = binding.reportCard.etBotWebhook.text?.toString().orEmpty(),
+        serverUrl = binding.reportCard.etServerUrl.text?.toString().orEmpty(),
+        token = binding.reportCard.etReportToken.text?.toString().orEmpty()
+    )
 
-    private fun addCell(
-        row: LinearLayout,
-        value: String,
-        gravity: Int,
-        weight: Float = 1f,
-        colorRes: Int? = null,
-        singleLine: Boolean = false
-    ) {
-        val cell = TextView(this).apply {
-            text = value
-            this.gravity = gravity
-            setTextAppearance(R.style.TextAppearance_CallCounter_BodyMedium)
-            if (colorRes != null) setTextColor(getColor(colorRes))
-            maxLines = 1
-            if (singleLine) {
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }
-        }
-        row.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight))
+    private fun isDebuggable(): Boolean =
+        (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+    private fun ReportConfigError.messageRes(): Int = when (this) {
+        ReportConfigError.PERSON_REQUIRED -> R.string.report_need_config
+        ReportConfigError.WEBHOOK_REQUIRED -> R.string.report_need_config_bot
+        ReportConfigError.SERVER_CONFIG_REQUIRED -> R.string.report_need_config_server
+        ReportConfigError.URL_INVALID -> R.string.report_url_invalid
+        ReportConfigError.HTTPS_REQUIRED -> R.string.report_https_required
     }
 
     private fun saveUploadSettings() {
-        val person = binding.etPersonName.text?.toString()?.trim().orEmpty()
-        val botMode = binding.switchUseBot.isChecked
-        val webhook = binding.etBotWebhook.text?.toString()?.trim().orEmpty()
-        val server = binding.etServerUrl.text?.toString()?.trim()?.trimEnd('/').orEmpty()
-        val token = binding.etReportToken.text?.toString()?.trim().orEmpty()
-        val enabled = binding.switchUpload.isChecked
+        val config = readReportConfig()
+        val enabled = binding.reportCard.switchUpload.isChecked
 
         // 2026-12-01：工作时段与上报节点。解析失败用默认值兜底，不让保存失败——
         // 时段是设置项不是操作，用户打到一半（"10:"）不该被弹错误框拦住。
-        val rawTimes = binding.etReportTimes.text?.toString()?.trim().orEmpty()
+        val rawTimes = binding.reportCard.etReportTimes.text?.toString()?.trim().orEmpty()
         val parsedSlots = ReportSlots.parse(rawTimes)
         if (rawTimes.isNotEmpty() && parsedSlots.isEmpty()) {
             Toast.makeText(this, R.string.report_slot_invalid, Toast.LENGTH_LONG).show()
             return
         }
         val (windowStart, windowEnd) = ReportSlots.parseWindow(
-            binding.etWorkStart.text?.toString().orEmpty(),
-            binding.etWorkEnd.text?.toString().orEmpty()
+            binding.reportCard.etWorkStart.text?.toString().orEmpty(),
+            binding.reportCard.etWorkEnd.text?.toString().orEmpty()
         )
         val effectiveSlots = ReportSlots.clampToWindow(
             parsedSlots.ifEmpty { ReportSlots.parse(ReportSlots.DEFAULT_SLOTS) },
@@ -396,17 +386,17 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, R.string.report_window_hint, Toast.LENGTH_LONG).show()
         }
 
-        prefs.personName = person
-        prefs.serverUrl = server
-        prefs.reportToken = token
-        prefs.botWebhookUrl = webhook
-        prefs.reportMode = if (botMode) PrefsHelper.MODE_BOT else PrefsHelper.MODE_SERVER
+        prefs.personName = config.person
+        prefs.serverUrl = config.serverUrl
+        prefs.reportToken = config.token
+        prefs.botWebhookUrl = config.webhookUrl
+        prefs.reportMode = if (config.botMode) PrefsHelper.MODE_BOT else PrefsHelper.MODE_SERVER
         prefs.reportTimes = ReportSlots.serialize(
             effectiveSlots.ifEmpty { ReportSlots.parse(ReportSlots.DEFAULT_SLOTS) }
         )
         prefs.workStart = ReportSlots.format(windowStart)
         prefs.workEnd = ReportSlots.format(windowEnd)
-        prefs.onlyWorkHours = binding.switchOnlyWorkHours.isChecked
+        prefs.onlyWorkHours = binding.reportCard.switchOnlyWorkHours.isChecked
 
         if (!enabled) {
             prefs.reportEnabled = false
@@ -415,26 +405,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        if (person.isEmpty()) {
-            disableUpload(R.string.report_need_config)
-            return
-        }
-        val target = if (botMode) webhook else server
-        if (botMode && webhook.isEmpty()) {
-            disableUpload(R.string.report_need_config_bot)
-            return
-        }
-        if (!botMode && (server.isEmpty() || token.isEmpty())) {
-            disableUpload(R.string.report_need_config_server)
-            return
-        }
-        if (!target.startsWith("https://") && !target.startsWith("http://")) {
-            disableUpload(R.string.report_url_invalid)
-            return
-        }
-        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        if (!debuggable && !target.startsWith("https://")) {
-            disableUpload(R.string.report_https_required)
+        val error = ReportConfigValidator.validate(config, isDebuggable())
+        if (error != null) {
+            disableUpload(error.messageRes())
             return
         }
 
@@ -448,49 +421,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun disableUpload(messageRes: Int) {
         prefs.reportEnabled = false
-        binding.switchUpload.isChecked = false
+        binding.reportCard.switchUpload.isChecked = false
         ReportScheduler.cancel(this)
         updateUploadStatus()
         Toast.makeText(this, messageRes, Toast.LENGTH_LONG).show()
     }
 
     private fun uploadNow() {
-        val person = binding.etPersonName.text?.toString()?.trim().orEmpty()
-        val botMode = binding.switchUseBot.isChecked
-        val webhook = binding.etBotWebhook.text?.toString()?.trim().orEmpty()
-        val server = binding.etServerUrl.text?.toString()?.trim()?.trimEnd('/').orEmpty()
-        val token = binding.etReportToken.text?.toString()?.trim().orEmpty()
-
-        if (person.isEmpty()) {
-            Toast.makeText(this, R.string.report_need_config, Toast.LENGTH_LONG).show()
-            return
-        }
-        if (botMode && webhook.isEmpty()) {
-            Toast.makeText(this, R.string.report_need_config_bot, Toast.LENGTH_LONG).show()
-            return
-        }
-        if (!botMode && (server.isEmpty() || token.isEmpty())) {
-            Toast.makeText(this, R.string.report_need_config_server, Toast.LENGTH_LONG).show()
-            return
-        }
-        val target = if (botMode) webhook else server
-        if (!target.startsWith("https://") && !target.startsWith("http://")) {
-            Toast.makeText(this, R.string.report_url_invalid, Toast.LENGTH_LONG).show()
-            return
-        }
-        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        if (!debuggable && !target.startsWith("https://")) {
-            Toast.makeText(this, R.string.report_https_required, Toast.LENGTH_LONG).show()
+        val config = readReportConfig()
+        val error = ReportConfigValidator.validate(config, isDebuggable())
+        if (error != null) {
+            Toast.makeText(this, error.messageRes(), Toast.LENGTH_LONG).show()
             return
         }
 
-        prefs.personName = person
-        prefs.serverUrl = server
-        prefs.reportToken = token
-        prefs.botWebhookUrl = webhook
-        prefs.reportMode = if (botMode) PrefsHelper.MODE_BOT else PrefsHelper.MODE_SERVER
+        prefs.personName = config.person
+        prefs.serverUrl = config.serverUrl
+        prefs.reportToken = config.token
+        prefs.botWebhookUrl = config.webhookUrl
+        prefs.reportMode = if (config.botMode) PrefsHelper.MODE_BOT else PrefsHelper.MODE_SERVER
         ReportWorker.enqueueNow(this)
-        binding.tvUploadStatus.setText(R.string.report_uploading)
+        binding.reportCard.tvUploadStatus.setText(R.string.report_uploading)
     }
 
     private fun updateUploadStatus() {
@@ -507,7 +458,7 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.report_status_disabled)
         }
         val last = prefs.lastReportStatus
-        binding.tvUploadStatus.text = if (last.isBlank()) {
+        binding.reportCard.tvUploadStatus.text = if (last.isBlank()) {
             base
         } else {
             base + "\n" + getString(R.string.report_status_last, last)

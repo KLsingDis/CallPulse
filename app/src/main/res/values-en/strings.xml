@@ -57,7 +57,7 @@
     <string name="onboarding_later">Later</string>
     <string name="close">Close</string>
     <string name="report_title">Feishu Upload</string>
-    <string name="report_enabled">Upload daily at 18:30</string>
+    <string name="report_enabled">Automatic upload</string>
     <string name="report_use_bot">Send through a Feishu group bot (no server URL in the app)</string>
     <string name="report_person_hint">Account (Work Phone)</string>
     <string name="report_server_hint">Server URL (https://...)</string>
@@ -65,7 +65,7 @@
     <string name="report_bot_webhook_hint">Feishu group-bot webhook URL</string>
     <string name="report_now">Upload Now</string>
     <string name="report_status_disabled">Automatic upload is off</string>
-    <string name="report_status_enabled">Enabled: upload daily at 18:30</string>
+    <string name="report_status_enabled">Enabled: upload daily at %1$s (%2$d slots)</string>
     <string name="report_status_last">Last upload: %1$s</string>
     <string name="report_status_need_config">Fill in the name and upload method first</string>
     <string name="report_status_no_permission">Call log permission is required to upload</string>
@@ -80,7 +80,13 @@
     <string name="report_https_required">Release builds require an https:// URL</string>
     <string name="report_uploading">Uploading…</string>
     <string name="report_exact_alarm_title">Exact alarm permission needed</string>
-    <string name="report_exact_alarm_message">Allow exact alarms so the daily 18:30 upload is not delayed.</string>
+    <string name="report_exact_alarm_message">Allow exact alarms so scheduled uploads are not delayed.</string>
     <string name="report_exact_alarm_go">Allow</string>
     <string name="report_hint">On Xiaomi, allow autostart and set battery saver to No restrictions. Only the name, date, and outgoing call count are sent.</string>
+    <string name="report_times_hint">Upload slots (comma-separated, e.g. 10:30,18:30)</string>
+    <string name="report_work_start_hint">Work window start (e.g. 09:30)</string>
+    <string name="report_work_end_hint">Work window end (e.g. 18:30)</string>
+    <string name="report_only_work_hours">Count calls inside the work window only</string>
+    <string name="report_window_hint">Slots must fall inside the work window; out-of-window slots will not trigger.</string>
+    <string name="report_slot_invalid">Invalid upload slot format; use e.g. 10:30,18:30</string>
 </resources>

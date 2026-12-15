@@ -29,16 +29,23 @@ class PrefsHelper(context: Context) {
         private const val KEY_LAST_REPORT_STATUS = "last_report_status"
         private const val KEY_LAST_REPORT_TIME = "last_report_time"
         private const val KEY_PENDING_REPORTS = "pending_reports"
+
         // 2026-12-01 门店可自定义：工作时段 + 上报节点
         private const val KEY_REPORT_TIMES = "report_times"
         private const val KEY_WORK_START = "report_work_start"
         private const val KEY_WORK_END = "report_work_end"
         private const val KEY_ONLY_WORK_HOURS = "report_only_work_hours"
+        private const val KEY_SCHEDULED_SLOTS = "report_scheduled_slots"
 
         const val MODE_SERVER = "server"
         const val MODE_BOT = "bot"
-        const val DEFAULT_SERVER_URL = "https://www.jzpd.cloud"
-        const val DEFAULT_REPORT_TOKEN = "pk_d73976872c45bd19926a9ea46ad2c5935d6a1f2aaa406f63"
+
+        /**
+         * 不内置任何服务器地址或令牌：不同门店各自配置，
+         * 密钥不得写入 APK 源码或仓库历史。
+         */
+        const val DEFAULT_SERVER_URL = ""
+        const val DEFAULT_REPORT_TOKEN = ""
         const val DEFAULT_TARGET = UserSettings.DEFAULT_TARGET
         const val DEFAULT_DEDUP_MINUTES = UserSettings.DEFAULT_DEDUP_MINUTES
     }
@@ -133,6 +140,16 @@ class PrefsHelper(context: Context) {
     var onlyWorkHours: Boolean
         get() = prefs.getBoolean(KEY_ONLY_WORK_HOURS, true)
         set(value) = prefs.edit().putBoolean(KEY_ONLY_WORK_HOURS, value).apply()
+
+    /**
+     * 上一次真正排进 AlarmManager 的时隙。
+     *
+     * 改节点时 `reportTimes` 已经是新值，只扫当前值会漏掉旧自定义节点，
+     * 导致旧闹钟残留触发；清理时必须把上次排过的节点一起撤销。
+     */
+    var scheduledSlots: String
+        get() = prefs.getString(KEY_SCHEDULED_SLOTS, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SCHEDULED_SLOTS, value).apply()
 
     fun resetDaily(date: String) {
         prefs.edit()

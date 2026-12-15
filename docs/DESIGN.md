@@ -2,9 +2,9 @@
 
 > 本文件是本项目 UI 的唯一视觉基准。后续开发、改稿、新增页面都以此为准；与旧文档冲突时，以本文件为准。
 >
-> - 设计基准稿：`docs/redesign/.stitch/designs/home.html`
+> - 设计基准稿：`archive/redesign/.stitch/designs/home.html`（归档原型）
 > - 已实现资源：`app/src/main/res/values/colors.xml`、`values-night/colors.xml`、`values/themes.xml`、`res/drawable/`
-> - 适用范围：Android 单页 Views/XML + Material 3；HTML 原型（`docs/redesign/`）仅作预览参考。
+> - 适用范围：Android 单页 Views/XML + Material 3；HTML 原型（`archive/redesign/`）仅作历史预览参考。
 > - 不约束：业务口径、数据层、上报逻辑、权限策略（见 `docs/architecture.md`）。
 
 ## 1. 设计原则
@@ -200,5 +200,5 @@
 
 ## 9. 与旧文档的关系
 
-- `docs/team-upload/04-UI重绘规范.md` 中基于蓝色 `#1565C0` 的控制台配色已被本规范的青绿/珊瑚方案取代；其「信息顺序、行式设置、日志面板、状态可见」等结构原则仍可参考。
-- 原型目录 `docs/redesign/.stitch/designs/` 中的 HTML 仅为视觉预览，最终以本规范 + Android 资源为准。
+- `archive/team-upload-docs/04-UI重绘规范.md` 中基于蓝色 `#1565C0` 的控制台配色已被本规范的青绿/珊瑚方案取代；其「信息顺序、行式设置、日志面板、状态可见」等结构原则仍可参考。
+- 原型目录 `archive/redesign/.stitch/designs/` 中的 HTML 仅为历史视觉预览，最终以本规范 + Android 资源为准。

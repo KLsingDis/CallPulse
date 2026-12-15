@@ -69,6 +69,13 @@ Unit tests cover the statistics rules (filtering, deduplication, week/month boun
 
 The report is written to `app/build/reports/tests/testDebugUnitTest/index.html`.
 
+Server tests (FastAPI companion service):
+
+```bash
+cd server
+python -m unittest discover -s tests -t . -v
+```
+
 Code style and static analysis:
 
 ```bash
@@ -91,8 +98,8 @@ Manual device checks are listed in [docs/manual-test-checklist.md](docs/manual-t
 Application versions are managed in the root `gradle.properties` file:
 
 ```properties
-app.versionCode=4
-app.versionName=1.3.0
+app.versionCode=7
+app.versionName=1.4.2
 ```
 
 Increment `app.versionCode` for every release and update `app.versionName` at the same time.
@@ -145,7 +152,7 @@ $env:GITEE_TOKEN = "your-gitee-access-token"
 $env:RELEASE_STORE_PASSWORD = "your-keystore-password"
 $env:RELEASE_KEY_ALIAS = "your-key-alias"
 $env:RELEASE_KEY_PASSWORD = "your-key-password"
-.\scripts\release.ps1 -VersionName 1.3.0 -VersionCode 4 -ReleaseNotes "Add optional Feishu daily upload"
+.\scripts\release.ps1 -VersionName 1.4.2 -VersionCode 7 -ReleaseNotes "Add multi-slot reporting and team upload"
 ```
 
 Use `-SkipGitee -SkipPush` for a local release-build test. The script refuses to run with uncommitted changes or an existing version tag.
@@ -154,13 +161,13 @@ Use `-SkipGitee -SkipPush` for a local release-build test. The script refuses to
 
 The app supports two delivery modes, chosen in settings:
 
-- **Server API (recommended)** — posts JSON to a SaaS endpoint you configure:
+- **Server API (default)** — posts JSON to a SaaS endpoint you configure:
   `POST {serverUrl}/api/v1/reports` with `Authorization: Bearer <token>`.
-  No Feishu credentials, no companion service. Each store only needs a server
-  address and a token, so the same APK can be handed to different stores.
-- **Feishu group bot (legacy)** — posts a text message to a custom group-bot
-  webhook. Kept for stores that only want a message in their own group; it is
-  a notification channel, not a data store.
+  No Feishu credentials, no companion service. Each store configures its own
+  server address and token; the APK ships with no built-in URL or token.
+- **Feishu group bot (optional / legacy)** — posts a text message to a custom
+  group-bot webhook. Kept for stores that only want a message in their own
+  group; it is a notification channel, not a data store.
 
 ### Configurable schedule
 
@@ -184,10 +191,10 @@ two slots never double the number.
 
 The optional upload feature is documented in [`docs/feishu-automation.md`](docs/feishu-automation.md). It consists of:
 
-- an opt-in setting in the Android app that reports the current day's outgoing count at 18:30;
+- an opt-in setting in the Android app that reports the current day's outgoing count at configurable slots (default `10:30,18:30`);
 - two delivery modes:
-  - **Feishu group bot** (default): the app posts a text message to a custom group-bot webhook; the self-built app bot receives it through event subscription and the server writes the sheet;
-  - **server API**: the app posts JSON directly to the companion server;
+  - **server API (default)**: the app posts JSON directly to the companion server;
+  - **Feishu group bot**: the app posts a text message to a custom group-bot webhook; the self-built app bot receives it through event subscription and the server writes the sheet;
 - a small FastAPI service in `server/` that writes the value to the matching person sheet and date row in the monthly Feishu wiki document;
 - automatic monthly document discovery, so the December document created on November 25 is picked up when December starts.
 
@@ -212,9 +219,11 @@ app/src/main/java/com/example/callcounter/
 ├── CallPulseApp.kt               # Application + dependency container
 ├── MainActivity.kt               # view layer: render state, permissions, notifications
 ├── di/AppContainer.kt
-├── domain/                       # pure statistics rules, no Android dependencies
+├── domain/                       # pure rules, no Android dependencies
 │   ├── CallLogProcessor.kt
 │   ├── CallLogRules.kt
+│   ├── ReportConfig.kt           # upload-form normalization + validation
+│   ├── ReportSlots.kt            # configurable reporting slots
 │   ├── StatsPeriods.kt
 │   └── StatsViewMode.kt
 ├── data/
@@ -222,6 +231,9 @@ app/src/main/java/com/example/callcounter/
 │   ├── prefs/                    # settings abstraction
 │   ├── repo/                     # StatsRepository
 │   └── source/                   # CallLog provider query
+├── net/ReportClient.kt           # server API / webhook client
+├── work/                         # ReportScheduler + ReportWorker
+├── receiver/                     # boot / alarm receivers
 ├── ui/main/
 │   ├── MainUiState.kt
 │   ├── MainUiEvent.kt
@@ -232,23 +244,29 @@ app/src/main/java/com/example/callcounter/
 app/src/test/java/com/example/callcounter/   # JVM unit tests
 ```
 
-The optional Feishu companion service lives in `server/`:
+The optional companion service lives in `server/` (FastAPI + SQLite):
 
 ```text
 server/
 ├── app/
 │   ├── main.py          # HTTP API and background sync loop
+│   ├── bot_events.py    # Feishu bot event parsing
+│   ├── config.py        # runtime settings from .env
+│   ├── models.py        # request models
 │   ├── feishu.py        # Feishu tenant token, wiki, sheets client
 │   ├── resolver.py      # monthly document discovery
 │   ├── layout.py        # person/date cell detection
 │   ├── sync.py          # idempotent pending-report sync
 │   ├── db.py            # SQLite queue
 │   └── cli.py           # discover / inspect / sync commands
-├── tests/
+├── tests/               # python -m unittest discover -s tests -t . -v
 ├── Dockerfile
 ├── docker-compose.yml
 └── Caddyfile
 ```
+
+Historical design prototypes and the unfinished team-upload attempt are frozen
+under `archive/`; do not treat them as current implementation or development targets.
 
 ## Privacy
 
