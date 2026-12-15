@@ -52,6 +52,10 @@ class PrefsHelper(context: Context) {
         const val DEFAULT_DEDUP_MINUTES = UserSettings.DEFAULT_DEDUP_MINUTES
     }
 
+    var targetCount: Int
+        get() = prefs.getInt(KEY_TARGET, UserSettings.DEFAULT_TARGET)
+        set(value) = prefs.edit().putInt(KEY_TARGET, value).apply()
+
     var dedupMinutes: Int
         get() = prefs.getInt(KEY_DEDUP_MINUTES, DEFAULT_DEDUP_MINUTES)
         set(value) = prefs.edit().putInt(KEY_DEDUP_MINUTES, value).apply()

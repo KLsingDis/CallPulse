@@ -51,6 +51,9 @@
     <color name="incoming_chip_bg">#E0F2F0</color>
     <color name="outgoing_chip_bg">#FDE8D9</color>
 
+    <!-- 目标达成庆祝浮层遮罩 -->
+    <color name="celebration_scrim">#6B221A17</color>
+
     <!-- 表格/明细 -->
     <color name="detail_header_background">#F2F3FF</color>
     <color name="detail_header_text">#3D4947</color>

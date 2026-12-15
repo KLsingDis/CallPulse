@@ -27,6 +27,11 @@
     <string name="nav_profile">Me</string>
     <string name="permission_required">Call log permission is required to collect statistics</string>
     <string name="target_reached_title">Daily Call Target Reached</string>
+    <string name="target_edit">Edit today\'s target</string>
+    <string name="celebration_title">Target reached!</string>
+    <string name="celebration_message">You completed %1$d calls today</string>
+    <string name="celebration_continue">Keep going</string>
+    <string name="celebration_close">Close target reached message</string>
     <plurals name="target_reached_msg">
         <item quantity="one">You completed %1$d call</item>
         <item quantity="other">You completed %1$d calls</item>

@@ -68,7 +68,7 @@ app/src/main/java/com/example/callcounter/
 ## 3. 状态与事件
 
 - 所有可渲染数据放在 `MainUiState`，由 `StateFlow` 暴露；旋转屏幕不会丢。
-- 一次性行为（目标达成通知、Toast）走 `Channel` + `MainUiEvent`，避免重放。
+- 一次性行为（目标达成通知、应用内礼花庆祝浮层、Toast）走 `Channel` + `MainUiEvent`，避免重放。
 - Activity 用 `repeatOnLifecycle(STARTED)` 收集，后台时自动停止。
 - 切周期/刷新会取消上一次 `refreshJob`，慢查询不会覆盖新结果。
 

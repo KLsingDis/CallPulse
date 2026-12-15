@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.ViewGroup
@@ -19,15 +20,20 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.example.callcounter.databinding.ActivityMainBinding
+import com.example.callcounter.databinding.DialogTargetBinding
 import com.example.callcounter.databinding.ItemUploadSlotBinding
 import com.example.callcounter.di.AppContainer
 import com.example.callcounter.domain.ReportSlots
 import com.example.callcounter.domain.SetupGuideMode
 import com.example.callcounter.domain.SetupGuidePolicy
 import com.example.callcounter.domain.SetupState
+import com.example.callcounter.domain.StatsViewMode
 import com.example.callcounter.domain.TodayOnlyPolicy
+import com.example.callcounter.ui.celebration.CelebrationOverlay
+import com.example.callcounter.ui.main.MainUiEvent
 import com.example.callcounter.ui.main.MainUiState
 import com.example.callcounter.ui.main.MainViewModel
+import com.example.callcounter.util.NotificationHelper
 import com.example.callcounter.util.PrefsHelper
 import com.example.callcounter.work.ReportScheduler
 import com.example.callcounter.work.ReportWorker
@@ -45,6 +51,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: PrefsHelper
+    private lateinit var notificationHelper: NotificationHelper
+    private lateinit var celebrationOverlay: CelebrationOverlay
 
     private val container: AppContainer by lazy { (application as CallPulseApp).container }
 
@@ -63,6 +71,7 @@ class MainActivity : AppCompatActivity() {
     ) { result ->
         if (result[Manifest.permission.READ_CALL_LOG] == true) {
             permissionDenied = false
+            requestNotificationPermissionIfNeeded()
             refreshStats()
         } else {
             permissionDenied = true
@@ -76,6 +85,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* 拒绝后不打断用户，达到目标时再引导去设置 */ }
+
     private val settingsStore
         get() = container.settingsStore
 
@@ -85,6 +98,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         prefs = PrefsHelper(this)
+        notificationHelper = NotificationHelper(this)
+        celebrationOverlay = CelebrationOverlay(this)
         initViews()
         observeUploadWork()
         observeViewModel()
@@ -108,6 +123,11 @@ class MainActivity : AppCompatActivity() {
             ReportScheduler.schedule(this)
             maybeCatchUpToday()
         }
+    }
+
+    override fun onDestroy() {
+        celebrationOverlay.destroy()
+        super.onDestroy()
     }
 
     private fun handleSetupGuide(): SetupGuideMode {
@@ -174,8 +194,25 @@ class MainActivity : AppCompatActivity() {
         binding.btnLocalStats.setOnClickListener {
             startActivity(Intent(this, LocalStatsActivity::class.java))
         }
+        binding.btnEditTarget.setOnClickListener { showTargetDialog() }
         binding.reportCard.root.setOnClickListener { openSetupGuide() }
         binding.reportCard.btnSetup.setOnClickListener { openSetupGuide() }
+    }
+
+    private fun showTargetDialog() {
+        val dialogBinding = DialogTargetBinding.inflate(layoutInflater)
+        val current = viewModel.state.value.settings.targetCount
+        dialogBinding.etTarget.setText(current.toString())
+        dialogBinding.etTarget.setSelection(dialogBinding.etTarget.text?.length ?: 0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.target_hint)
+            .setView(dialogBinding.root)
+            .setPositiveButton(R.string.save) { _, _ ->
+                viewModel.saveTarget(dialogBinding.etTarget.text?.toString() ?: "")
+                Toast.makeText(this, R.string.settings_saved, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun openSetupGuide() {
@@ -201,6 +238,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.state.collect(::render) }
+                launch { viewModel.events.collect(::handleEvent) }
             }
         }
     }
@@ -210,6 +248,30 @@ class MainActivity : AppCompatActivity() {
         binding.tvIncomingCount.text = state.summary.incoming.toString()
         binding.tvTotalCount.text = state.summary.total.toString()
         binding.tvStatus.text = statusText(state)
+
+        val isDayMode = state.mode == StatsViewMode.DAY
+        binding.progressTarget.isVisible = isDayMode
+        binding.tvTargetInfo.isVisible = isDayMode
+        binding.btnEditTarget.isVisible = isDayMode
+        if (isDayMode) {
+            binding.progressTarget.setProgressCompat(state.progressPercent, true)
+            binding.tvTargetInfo.text = getString(
+                R.string.target_progress,
+                state.summary.total,
+                state.settings.targetCount
+            )
+        }
+    }
+
+    private fun handleEvent(event: MainUiEvent) {
+        when (event) {
+            is MainUiEvent.TargetReached -> {
+                val notified = notificationHelper.sendTargetReachedNotification(event.total)
+                celebrationOverlay.show(event.total) {
+                    if (!notified) showNotificationSettingsDialog()
+                }
+            }
+        }
     }
 
     private fun statusText(state: MainUiState): String = when {
@@ -317,6 +379,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun checkPermissions() {
         if (hasCallLogPermission()) {
+            requestNotificationPermissionIfNeeded()
             refreshStats()
             return
         }
@@ -361,6 +424,27 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (hasNotificationPermission() || settingsStore.notificationPermissionAsked) return
+        settingsStore.notificationPermissionAsked = true
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun showNotificationSettingsDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.notification_rationale_title)
+            .setMessage(R.string.notification_settings_message)
+            .setPositiveButton(R.string.go_to_settings) { _, _ ->
+                startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                )
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     private fun refreshStats() {
         permissionDenied = false
         if (!hasCallLogPermission()) {
@@ -374,4 +458,12 @@ class MainActivity : AppCompatActivity() {
         this,
         Manifest.permission.READ_CALL_LOG
     ) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
 }

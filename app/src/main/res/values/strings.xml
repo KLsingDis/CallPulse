@@ -26,6 +26,11 @@
     <string name="nav_profile">我的</string>
     <string name="permission_required">需要通话记录权限才能统计</string>
     <string name="target_reached_title">今日通话目标达成</string>
+    <string name="target_edit">修改今日目标</string>
+    <string name="celebration_title">目标达成！</string>
+    <string name="celebration_message">今日已完成 %1$d 次通话</string>
+    <string name="celebration_continue">继续加油</string>
+    <string name="celebration_close">关闭目标达成提示</string>
     <plurals name="target_reached_msg">
         <item quantity="other">已完成 %1$d 次通话</item>
     </plurals>
