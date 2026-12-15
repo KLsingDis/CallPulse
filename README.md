@@ -106,8 +106,8 @@ Manual device checks are listed in [docs/manual-test-checklist.md](docs/manual-t
 Application versions are managed in the root `gradle.properties` file:
 
 ```properties
-app.versionCode=11
-app.versionName=1.8.0
+app.versionCode=12
+app.versionName=1.8.1
 ```
 
 Increment `app.versionCode` for every release and update `app.versionName` at the same time.
