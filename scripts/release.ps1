@@ -99,9 +99,12 @@ $publishedName = "今日通话统计-$tag-release.apk"
 $sha256 = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
 $notes = if ([string]::IsNullOrWhiteSpace($ReleaseNotes)) { "CallPulse $VersionName`n`nSHA-256: $sha256" } else { "$ReleaseNotes`n`nSHA-256: $sha256" }
 
-git add gradle.properties
-git commit -m "发布 CallPulse $VersionName"
-if ($LASTEXITCODE -ne 0) { throw "Version commit failed." }
+$versionChanged = [bool](git diff --name-only -- gradle.properties)
+if ($versionChanged) {
+    git add gradle.properties
+    git commit -m "发布 CallPulse $VersionName"
+    if ($LASTEXITCODE -ne 0) { throw "Version commit failed." }
+}
 git tag -a $tag -m "CallPulse $VersionName"
 if ($LASTEXITCODE -ne 0) { throw "Tag creation failed." }
 
