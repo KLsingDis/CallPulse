@@ -126,21 +126,30 @@ if (-not $SkipGitee) {
     }
 
     $uploadUri = "https://gitee.com/api/v5/repos/klsing/call-pulse/releases/$($release.id)/attach_files"
+    # 手工构造 multipart：HttpClient 的 MultipartFormDataContent 会把中文 filename 编成 RFC2047，
+    # Gitee 会原样保留成乱码附件名；这里直接写 UTF-8 字节，Gitee 才会解码为正常中文文件名。
+    $boundary = "----CallPulse" + [Guid]::NewGuid().ToString("N")
+    $headText = "--$boundary`r`nContent-Disposition: form-data; name=`"file`"; filename=`"$publishedName`"`r`nContent-Type: application/vnd.android.package-archive`r`n`r`n"
+    $tailText = "`r`n--$boundary--`r`n"
+    $headBytes = [Text.Encoding]::UTF8.GetBytes($headText)
+    $tailBytes = [Text.Encoding]::UTF8.GetBytes($tailText)
+    $fileBytes = [IO.File]::ReadAllBytes($apk)
+    $body = New-Object byte[] ($headBytes.Length + $fileBytes.Length + $tailBytes.Length)
+    [Array]::Copy($headBytes, 0, $body, 0, $headBytes.Length)
+    [Array]::Copy($fileBytes, 0, $body, $headBytes.Length, $fileBytes.Length)
+    [Array]::Copy($tailBytes, 0, $body, $headBytes.Length + $fileBytes.Length, $tailBytes.Length)
+
     $client = [Net.Http.HttpClient]::new()
     $client.DefaultRequestHeaders.Authorization = [Net.Http.Headers.AuthenticationHeaderValue]::new("token", $script:giteeToken)
-    $form = [Net.Http.MultipartFormDataContent]::new()
-    $stream = [IO.File]::OpenRead($apk)
+    $content = [Net.Http.ByteArrayContent]::new($body)
+    $content.Headers.ContentType = [Net.Http.Headers.MediaTypeHeaderValue]::Parse("multipart/form-data; boundary=$boundary")
     try {
-        $fileContent = [Net.Http.StreamContent]::new($stream)
-        $fileContent.Headers.ContentType = [Net.Http.Headers.MediaTypeHeaderValue]::new("application/vnd.android.package-archive")
-        $form.Add($fileContent, "file", $publishedName)
-        $response = $client.PostAsync($uploadUri, $form).GetAwaiter().GetResult()
+        $response = $client.PostAsync($uploadUri, $content).GetAwaiter().GetResult()
         if (-not $response.IsSuccessStatusCode) {
             throw "Gitee APK upload failed: $($response.StatusCode) $($response.Content.ReadAsStringAsync().GetAwaiter().GetResult())"
         }
     } finally {
-        $stream.Dispose()
-        $form.Dispose()
+        $content.Dispose()
         $client.Dispose()
     }
 }
