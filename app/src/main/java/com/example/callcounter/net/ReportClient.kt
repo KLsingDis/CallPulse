@@ -1,5 +1,6 @@
 package com.example.callcounter.net
 
+import com.example.callcounter.BuildConfig
 import com.example.callcounter.data.model.ReportPayload
 import org.json.JSONObject
 import java.io.IOException
@@ -8,13 +9,74 @@ import java.net.URL
 
 data class SendResult(
     val success: Boolean,
-    val message: String
+    val message: String,
+    val code: String = ""
+)
+
+data class BindResult(
+    val success: Boolean,
+    val message: String = "",
+    val code: String = "",
+    val username: String = "",
+    val displayName: String = "",
+    val storeName: String = "",
+    val slots: List<String> = emptyList(),
+    val workStart: String = "",
+    val workEnd: String = "",
+    val onlyWorkHours: Boolean = true
 )
 
 object ReportClient {
 
+    fun bind(
+        phone: String,
+        deviceId: String,
+        appVersion: String,
+        baseUrl: String = BuildConfig.SAAS_BASE_URL,
+        apiKey: String = BuildConfig.SAAS_API_KEY
+    ): BindResult {
+        val base = normalizeBase(baseUrl)
+        if (base.isEmpty() || apiKey.isBlank()) {
+            return BindResult(false, "服务配置异常，请联系管理员", "CONFIG_MISSING")
+        }
+        val body = JSONObject().apply {
+            put("phone", phone)
+            put("device_id", deviceId)
+            put("app_version", appVersion)
+        }
+        val response = postRaw("$base/api/v1/callpulse/bind", body, apiKey)
+        return parseBindResponse(response.code, response.body, response.error)
+    }
+
+    fun sendTodayReport(
+        phone: String,
+        payload: ReportPayload,
+        baseUrl: String = BuildConfig.SAAS_BASE_URL,
+        apiKey: String = BuildConfig.SAAS_API_KEY
+    ): SendResult {
+        val base = normalizeBase(baseUrl)
+        if (base.isEmpty() || apiKey.isBlank()) {
+            return SendResult(false, "服务配置异常，请联系管理员", "CONFIG_MISSING")
+        }
+        val body = JSONObject().apply {
+            put("phone", phone)
+            put("date", payload.date)
+            put("outgoing", payload.outgoing)
+            put("incoming", payload.incoming)
+            put("slot", payload.slot)
+            put("device_id", payload.deviceId)
+            put("app_version", payload.appVersion)
+            put("reported_at", payload.reportedAt)
+            if (payload.windowStart.isNotEmpty()) put("window_start", payload.windowStart)
+            if (payload.windowEnd.isNotEmpty()) put("window_end", payload.windowEnd)
+        }
+        val response = postRaw("$base/api/v1/callpulse/reports", body, apiKey)
+        return parseTodayResponse(response.code, response.body, response.error)
+    }
+
+    /** 兼容旧接口的测试/迁移能力，新的手机号绑定流程不调用它。 */
     fun send(serverUrl: String, token: String, payload: ReportPayload): SendResult {
-        val base = serverUrl.trim().trimEnd('/')
+        val base = normalizeBase(serverUrl)
         if (base.isEmpty()) return SendResult(false, "服务器地址为空")
         if (!base.startsWith("https://") && !base.startsWith("http://")) {
             return SendResult(false, "服务器地址必须以 https:// 或 http:// 开头")
@@ -28,19 +90,123 @@ object ReportClient {
         )
     }
 
+    private fun normalizeBase(raw: String): String {
+        val base = raw.trim().trimEnd('/')
+        if (base.isEmpty()) return ""
+        if (!base.startsWith("https://") && !base.startsWith("http://")) return ""
+        return base
+    }
+
+    private data class RawResponse(
+        val code: Int,
+        val body: String,
+        val error: String = ""
+    )
+
+    private fun postRaw(url: String, body: JSONObject, token: String): RawResponse {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            connection.outputStream.use { output ->
+                output.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            RawResponse(code, response)
+        } catch (error: IOException) {
+            RawResponse(0, "", error.message ?: "网络错误")
+        } catch (error: Exception) {
+            RawResponse(0, "", error.message ?: "请求失败")
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    internal fun parseBindResponse(
+        code: Int,
+        response: String,
+        transportError: String = ""
+    ): BindResult {
+        if (transportError.isNotEmpty()) {
+            return BindResult(false, transportError, "NETWORK_ERROR")
+        }
+        val json = runCatching { JSONObject(response) }.getOrNull()
+            ?: return BindResult(false, "服务端返回异常", "INVALID_RESPONSE")
+        val success = code in 200..299 && json.optBoolean("success", false)
+        if (!success) {
+            return BindResult(
+                success = false,
+                message = extractErrorMessage(json, code),
+                code = json.optString("code")
+            )
+        }
+        val account = json.optJSONObject("account") ?: JSONObject()
+        val config = json.optJSONObject("config") ?: JSONObject()
+        val slots = mutableListOf<String>()
+        val rawSlots = config.optJSONArray("slots")
+        if (rawSlots != null) {
+            for (index in 0 until rawSlots.length()) {
+                val item = rawSlots.optString(index).trim()
+                if (item.isNotEmpty()) slots.add(item)
+            }
+        }
+        return BindResult(
+            success = true,
+            username = account.optString("username"),
+            displayName = account.optString("display_name"),
+            storeName = account.optString("store_name"),
+            slots = slots,
+            workStart = config.optString("work_start"),
+            workEnd = config.optString("work_end"),
+            onlyWorkHours = config.optBoolean("only_work_hours", true)
+        )
+    }
+
+    internal fun parseTodayResponse(
+        code: Int,
+        response: String,
+        transportError: String = ""
+    ): SendResult {
+        if (transportError.isNotEmpty()) {
+            return SendResult(false, transportError, "NETWORK_ERROR")
+        }
+        val json = runCatching { JSONObject(response) }.getOrNull()
+            ?: return SendResult(code in 200..299, "HTTP $code")
+        if (code !in 200..299 || !json.optBoolean("success", false)) {
+            return SendResult(
+                success = false,
+                message = extractErrorMessage(json, code),
+                code = json.optString("code")
+            )
+        }
+        return SendResult(true, "HTTP $code")
+    }
+
+    private fun extractErrorMessage(json: JSONObject, code: Int): String {
+        val message = json.optString("error")
+        if (message.isNotBlank()) return message
+        val detail = json.optString("detail")
+        if (detail.isNotBlank()) return detail
+        val msg = json.optString("msg")
+        if (msg.isNotBlank()) return msg
+        return if (code == 0) "网络错误" else "HTTP $code"
+    }
+
     /**
-     * Send a text message to a Feishu custom group-bot webhook.
-     *
-     * The self-built bot in the same group receives this message through
-     * im.message.receive_v1 (it must have the "receive messages from other
-     * bots" scope) and writes it to the monthly sheet.
+     * Legacy Feishu webhook sender kept for compatibility with old installations/tests.
      */
     fun sendToBot(webhookUrl: String, payload: ReportPayload): SendResult {
-        val url = webhookUrl.trim()
-        if (url.isEmpty()) return SendResult(false, "群机器人 webhook 地址为空")
-        if (!url.startsWith("https://") && !url.startsWith("http://")) {
-            return SendResult(false, "webhook 地址必须以 https:// 或 http:// 开头")
-        }
+        val url = normalizeBase(webhookUrl)
+        if (url.isEmpty()) return SendResult(false, "群机器人 webhook 地址为空或格式不正确")
         val body = JSONObject().apply {
             put("msg_type", "text")
             put(

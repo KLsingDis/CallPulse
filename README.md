@@ -14,9 +14,10 @@ CallPulse 是一款轻量的 Android 通话统计应用，支持日、周、月�
 - Daily call target with notification reminder
 - Light and dark theme support
 - English and Chinese UI with automatic system-language selection
-- First-launch onboarding guide, available again from the toolbar menu
-- Optional multi-slot daily upload of the outgoing call count (configurable times and work window)
-- No background service unless the optional upload is enabled; no data upload by default
+- First-launch / app-update setup guide: enter only a work phone number to bind the SaaS account
+- Automatic upload of **today's** call count at 11:00 / 15:00 / 18:00 (no historical backfill)
+- WorkManager primary schedule + optional exact-alarm acceleration + boot/update self-healing
+- No persistent foreground service; no call numbers or call details are uploaded
 
 ## Compatibility
 
@@ -36,6 +37,15 @@ Requirements:
 - JDK 17+
 - Android SDK API 34
 - Gradle 8.4 or Android Studio Hedgehog+
+
+For builds that talk to the companion SaaS, provide the base URL and the app-scoped API key (`activity:call_write`) through environment variables (never commit them):
+
+```powershell
+$env:SAAS_BASE_URL = "https://your-saas.example.com"
+$env:SAAS_API_KEY = "pk_..."
+```
+
+The Android integration uses `POST /api/v1/callpulse/bind` and `POST /api/v1/callpulse/reports` on the companion SaaS repo (`aunties-ordering-saas-wt-license`). The old Feishu companion server in `server/` remains for legacy deployments.
 
 Build a debug APK:
 
@@ -98,8 +108,8 @@ Manual device checks are listed in [docs/manual-test-checklist.md](docs/manual-t
 Application versions are managed in the root `gradle.properties` file:
 
 ```properties
-app.versionCode=7
-app.versionName=1.4.2
+app.versionCode=8
+app.versionName=1.5.0
 ```
 
 Increment `app.versionCode` for every release and update `app.versionName` at the same time.
@@ -152,53 +162,35 @@ $env:GITEE_TOKEN = "your-gitee-access-token"
 $env:RELEASE_STORE_PASSWORD = "your-keystore-password"
 $env:RELEASE_KEY_ALIAS = "your-key-alias"
 $env:RELEASE_KEY_PASSWORD = "your-key-password"
-.\scripts\release.ps1 -VersionName 1.4.2 -VersionCode 7 -ReleaseNotes "Add multi-slot reporting and team upload"
+$env:SAAS_BASE_URL = "https://your-saas.example.com"
+$env:SAAS_API_KEY = "pk_..."
+.\scripts\release.ps1 -VersionName 1.5.0 -VersionCode 8 -ReleaseNotes "Phone-only binding and today-only 3-slot upload"
 ```
 
 Use `-SkipGitee -SkipPush` for a local release-build test. The script refuses to run with uncommitted changes or an existing version tag.
 
-## Reporting Modes
+## SaaS Integration (Phone-only setup)
 
-The app supports two delivery modes, chosen in settings:
+The default flow from 1.5.0 integrates with the 配单 SaaS (`aunties-ordering-saas-wt-license`):
 
-- **Server API (default)** — posts JSON to a SaaS endpoint you configure:
-  `POST {serverUrl}/api/v1/reports` with `Authorization: Bearer <token>`.
-  No Feishu credentials, no companion service. Each store configures its own
-  server address and token; the APK ships with no built-in URL or token.
-- **Feishu group bot (optional / legacy)** — posts a text message to a custom
-  group-bot webhook. Kept for stores that only want a message in their own
-  group; it is a notification channel, not a data store.
+1. On first install or after an app update, the setup guide opens automatically.
+2. The user enters **only a work phone number**; the app calls `POST /api/v1/callpulse/bind` and receives the account, store name and upload config (default slots `11:00,15:00,18:00`, work window `09:30–18:30`).
+3. `POST /api/v1/callpulse/reports` accepts **today's data only**; non-today dates are rejected with `400 DATE_NOT_TODAY`.
+4. Reported counts are cumulative totals per slot; the SaaS keeps per-slot history and uses the maximum value across slots (never sums them).
+5. The SaaS writes to `daily_activity_reports`, visible under 运营概览 → 今日数据.
 
-### Configurable schedule
+The app shows no server/token/mode/slot/work-window settings to users. `SAAS_BASE_URL` and `SAAS_API_KEY` are injected at build time via environment variables and must not be committed. The old Feishu group-bot / companion server path in `docs/feishu-automation.md` is legacy compatibility only.
 
-Both time-of-day and the statistics window are configurable per device,
-because the same APK is delivered to different stores:
+### Scheduling & automation
 
-- `reportTimes` — comma-separated slots, e.g. `10:30,18:30` (up to 6).
-  Each slot gets its own exact alarm; slots outside the work window are dropped.
-- `workStart` / `workEnd` — default `09:30` / `18:30`.
-- `onlyWorkHours` — when on (default), only calls inside the work window are
-  counted; turn it off to count the whole day and merely report at the slots.
+- WorkManager periodic work per slot (24h, network constraint, exponential backoff) is the primary engine.
+- When exact-alarm permission is already granted, an `AlarmManager.setExactAndAllowWhileIdle` alarm accelerates timing; otherwise it degrades to `setAndAllowWhileIdle` without blocking setup.
+- Boot, app update, time and timezone changes reschedule automatically. Returning to the app catches up today's latest missing slot only.
+- Local pending records are today-only; cross-day retries are discarded. Xiaomi devices benefit from autostart / no battery restriction guidance in the setup page.
 
-The reported count is the **cumulative total up to that slot**, not per-slot
-increments. The server takes the maximum across slots instead of summing, so
-two slots never double the number.
+## Feishu Automation (Legacy)
 
-> Xiaomi devices block `SCHEDULE_EXACT_ALARM` by default. Without granting it,
-> alarms fall back to inexact delivery, which can drift by minutes.
-
-## Feishu Automation
-
-The optional upload feature is documented in [`docs/feishu-automation.md`](docs/feishu-automation.md). It consists of:
-
-- an opt-in setting in the Android app that reports the current day's outgoing count at configurable slots (default `10:30,18:30`);
-- two delivery modes:
-  - **server API (default)**: the app posts JSON directly to the companion server;
-  - **Feishu group bot**: the app posts a text message to a custom group-bot webhook; the self-built app bot receives it through event subscription and the server writes the sheet;
-- a small FastAPI service in `server/` that writes the value to the matching person sheet and date row in the monthly Feishu wiki document;
-- automatic monthly document discovery, so the December document created on November 25 is picked up when December starts.
-
-The server credentials, report token, and admin token live in `server/.env`, which is ignored by Git. The Feishu app secret must never be embedded in the APK.
+The legacy Feishu companion server and group-bot instructions are documented in [`docs/feishu-automation.md`](docs/feishu-automation.md). They remain in `server/` for older deployments; new installations use the SaaS flow above.
 
 ## Statistics Rules
 
@@ -218,12 +210,15 @@ The app follows a small MVVM layering; see [docs/architecture.md](docs/architect
 app/src/main/java/com/example/callcounter/
 ├── CallPulseApp.kt               # Application + dependency container
 ├── MainActivity.kt               # view layer: render state, permissions, notifications
+├── SetupGuideActivity.kt         # install/update guide: phone binding + permissions
 ├── di/AppContainer.kt
 ├── domain/                       # pure rules, no Android dependencies
 │   ├── CallLogProcessor.kt
 │   ├── CallLogRules.kt
-│   ├── ReportConfig.kt           # upload-form normalization + validation
-│   ├── ReportSlots.kt            # configurable reporting slots
+│   ├── ReportConfig.kt           # phone/upload validation helpers
+│   ├── ReportSlots.kt            # reporting slots (default 11:00/15:00/18:00)
+│   ├── SetupGuidePolicy.kt       # install/update guide decision + phone validation
+│   ├── TodayOnlyPolicy.kt        # today-only upload and missing-slot catch-up
 │   ├── StatsPeriods.kt
 │   └── StatsViewMode.kt
 ├── data/
@@ -270,7 +265,7 @@ under `archive/`; do not treat them as current implementation or development tar
 
 ## Privacy
 
-CallPulse reads call history locally. The optional upload is disabled by default. When enabled, only the person name, date, outgoing count, incoming count, device identifier, and app version are sent to the server configured by the user; phone numbers and individual call records are not uploaded.
+CallPulse reads call history locally. Upload is optional and off until the user binds a phone number. Only the bound work phone number, date, outgoing/incoming cumulative counts, slot label, device identifier and app version are sent; called/calling phone numbers and individual call records are never uploaded, and historical dates are never sent.
 
 ## Roadmap
 

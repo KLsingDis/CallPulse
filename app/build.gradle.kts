@@ -15,6 +15,12 @@ android {
     val appVersionName = providers.gradleProperty("app.versionName")
         .orElse("1.0.0")
         .get()
+    val saasBaseUrl = providers.gradleProperty("callpulse.saasBaseUrl")
+        .orElse(System.getenv("SAAS_BASE_URL") ?: "")
+        .get()
+    val saasApiKey = providers.gradleProperty("callpulse.saasApiKey")
+        .orElse(System.getenv("SAAS_API_KEY") ?: "")
+        .get()
 
     defaultConfig {
         applicationId = "com.example.callcounter"
@@ -22,6 +28,8 @@ android {
         targetSdk = 34
         versionCode = appVersionCode
         versionName = appVersionName
+        buildConfigField("String", "SAAS_BASE_URL", "\"${saasBaseUrl.escapeForBuildConfig()}\"")
+        buildConfigField("String", "SAAS_API_KEY", "\"${saasApiKey.escapeForBuildConfig()}\"")
     }
 
     val releaseKeystoreFile = listOfNotNull(
@@ -74,8 +82,12 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
+
+fun String.escapeForBuildConfig(): String =
+    replace("\\", "\\\\").replace("\"", "\\\"")
 
 dependencies {
     implementation(libs.androidx.core.ktx)

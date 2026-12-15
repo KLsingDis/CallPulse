@@ -7,11 +7,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.example.callcounter.domain.ReportSlots
 import com.example.callcounter.receiver.ReportAlarmReceiver
 import com.example.callcounter.util.PrefsHelper
@@ -19,23 +21,15 @@ import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 /**
- * 上报闹钟调度（2026-12-01 改造：单时隙 → 多时隙）。
- *
- * 原来写死 `HOUR=18 / MINUTE=30 / REQUEST_CODE=4301`，只能一天报一次。
- * 门店要求 9:30–18:30 之间报 2 个节点且可自定义，所以：
- *
- * - 时隙来自 `PrefsHelper.reportTimes`（"10:30,18:30"），解析走 `ReportSlots`；
- * - **每个时隙一个独立 requestCode**（`BASE + minuteOfDay`）。这不是洁癖：
- *   `PendingIntent` 的识别键是 (requestCode, Intent)，requestCode 相同会**互相覆盖**，
- *   多个时隙最后只有最后一个能触发。
- * - `cancel()` 必须遍历全部时隙取消，否则关掉上报后残留闹钟仍会响。
- * - 兜底 WorkManager **只排一个**（排在当天最后一个时隙之后），
- *   每个时隙都排会重复上报。
+ * 上报调度：
+ * - L1 主引擎：每个节点一个 24h PeriodicWorkRequest（系统持久化，跨重启/更新存活）；
+ * - L2 准时加速：有精确闹钟权限时用 setExactAndAllowWhileIdle，无权限降级为 setAndAllowWhileIdle；
+ * - L3 系统事件重排由 BootReceiver 触发，前台缺失节点自愈由 MainActivity 触发。
  */
 object ReportScheduler {
 
     private const val REQUEST_BASE = 4300
-    private const val FALLBACK_NAME = "callpulse_daily_fallback"
+    private const val LEGACY_FALLBACK_NAME = "callpulse_daily_fallback"
 
     fun schedule(context: Context) {
         val prefs = PrefsHelper(context)
@@ -51,75 +45,115 @@ object ReportScheduler {
         }
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        // 先清掉旧的全部，避免改了时隙之后旧闹钟残留
         cancelAlarms(alarmManager, context)
+        cancelPeriodicWorks(context, prefs, slots.map { it.label }.toSet())
 
-        val exactAllowed = isExactAlarmAllowed(context)
         slots.forEach { slot ->
-            val triggerAt = nextTriggerMillis(slot.minuteOfDay)
-            val pendingIntent = pendingIntent(context, slot.minuteOfDay, slot.label)
-            try {
-                if (exactAllowed) {
-                    alarmManager.setExactAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        triggerAt,
-                        pendingIntent
-                    )
-                } else {
-                    alarmManager.setAndAllowWhileIdle(
-                        AlarmManager.RTC_WAKEUP,
-                        triggerAt,
-                        pendingIntent
-                    )
-                }
-            } catch (_: SecurityException) {
+            enqueuePeriodicWork(context, slot)
+            scheduleAlarm(context, alarmManager, slot)
+        }
+
+        prefs.scheduledSlots = ReportSlots.serialize(slots)
+    }
+
+    private fun scheduleAlarm(context: Context, alarmManager: AlarmManager, slot: ReportSlots.Slot) {
+        val triggerAt = nextTriggerMillis(slot.minuteOfDay)
+        val pendingIntent = pendingIntent(context, slot.minuteOfDay, slot.label)
+        try {
+            if (isExactAlarmAllowed(context)) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAt,
+                    pendingIntent
+                )
+            } else {
                 alarmManager.setAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     triggerAt,
                     pendingIntent
                 )
             }
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAt,
+                pendingIntent
+            )
         }
-
-        prefs.scheduledSlots = ReportSlots.serialize(slots)
-
-        // 兜底：只排一个，排在最后一个时隙之后 10 分钟
-        val lastSlot = slots.maxOf { it.minuteOfDay }
-        scheduleFallback(context, nextTriggerMillis(lastSlot) + 10 * 60 * 1000L)
     }
 
-    /** 当前生效的时隙：解析 + 裁剪到工作时段内。 */
+    private fun enqueuePeriodicWork(context: Context, slot: ReportSlots.Slot) {
+        val delay = (nextTriggerMillis(slot.minuteOfDay) - System.currentTimeMillis())
+            .coerceAtLeast(60_000L)
+        val request = PeriodicWorkRequestBuilder<ReportWorker>(24, TimeUnit.HOURS)
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .setInputData(
+                workDataOf(
+                    ReportWorker.KEY_MANUAL to false,
+                    ReportWorker.KEY_SLOT to slot.label
+                )
+            )
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 60, TimeUnit.SECONDS)
+            .addTag(ReportWorker.TAG)
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            periodicWorkName(slot.label),
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request
+        )
+    }
+
+    fun periodicWorkName(slot: String): String = "${ReportWorker.PERIODIC_PREFIX}:$slot"
+
+    /** 当前生效的时隙：服务端下发配置解析 + 裁剪到工作时段内。 */
     fun activeSlots(prefs: PrefsHelper): List<ReportSlots.Slot> {
         val parsed = ReportSlots.parse(prefs.reportTimes)
         val (start, end) = ReportSlots.parseWindow(prefs.workStart, prefs.workEnd)
         val clamped = ReportSlots.clampToWindow(parsed, start, end)
-        // 全部被裁掉时退回默认，避免「一个闹钟都没有」的静默失效
         return clamped.ifEmpty { ReportSlots.parse(ReportSlots.DEFAULT_SLOTS) }
     }
 
     fun cancel(context: Context) {
+        val prefs = PrefsHelper(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         cancelAlarms(alarmManager, context)
-        PrefsHelper(context).scheduledSlots = ""
-        WorkManager.getInstance(context).cancelUniqueWork(FALLBACK_NAME)
+        cancelPeriodicWorks(context, prefs, emptySet())
+        prefs.scheduledSlots = ""
     }
 
-    /**
-     * 遍历所有可能排过的时隙取消：
-     * 当前配置 + 上次实际排程 + 默认配置，避免改节点后旧自定义闹钟残留。
-     */
-    private fun cancelAlarms(alarmManager: AlarmManager, context: Context) {
-        val prefs = PrefsHelper(context)
-        val labels = (
+    private fun allKnownSlots(prefs: PrefsHelper): List<ReportSlots.Slot> =
+        (
             ReportSlots.parse(prefs.reportTimes) +
                 ReportSlots.parse(prefs.scheduledSlots) +
                 ReportSlots.parse(ReportSlots.DEFAULT_SLOTS)
-            )
-            .map { it.minuteOfDay }
-            .distinct()
-        labels.forEach { minute ->
-            alarmManager.cancel(pendingIntent(context, minute, ReportSlots.format(minute)))
+            ).distinctBy { it.label }
+
+    private fun cancelAlarms(alarmManager: AlarmManager, context: Context) {
+        val prefs = PrefsHelper(context)
+        allKnownSlots(prefs).forEach { slot ->
+            alarmManager.cancel(pendingIntent(context, slot.minuteOfDay, slot.label))
         }
+    }
+
+    private fun cancelPeriodicWorks(
+        context: Context,
+        prefs: PrefsHelper,
+        keepLabels: Set<String>
+    ) {
+        val manager = WorkManager.getInstance(context)
+        val labels = allKnownSlots(prefs).map { it.label }
+            .filter { it !in keepLabels }
+            .distinct()
+        labels.forEach { label ->
+            manager.cancelUniqueWork(periodicWorkName(label))
+            manager.cancelUniqueWork("${ReportWorker.UNIQUE_NAME}:$label")
+        }
+        manager.cancelUniqueWork(LEGACY_FALLBACK_NAME)
     }
 
     fun isExactAlarmAllowed(context: Context): Boolean {
@@ -157,10 +191,6 @@ object ReportScheduler {
         return target.timeInMillis
     }
 
-    /**
-     * requestCode 里带 minuteOfDay：这是多时隙能共存的关键。
-     * Intent 也带上 slot，供 Receiver 传给 Worker 做幂等与留痕。
-     */
     private fun pendingIntent(context: Context, minuteOfDay: Int, label: String): PendingIntent {
         val intent = Intent(context, ReportAlarmReceiver::class.java).apply {
             action = "${context.packageName}.REPORT_SLOT"
@@ -171,24 +201,6 @@ object ReportScheduler {
             REQUEST_BASE + minuteOfDay,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-    }
-
-    private fun scheduleFallback(context: Context, triggerAt: Long) {
-        val delay = (triggerAt - System.currentTimeMillis()).coerceAtLeast(60_000L)
-        val request = PeriodicWorkRequestBuilder<ReportWorker>(24, TimeUnit.HOURS)
-            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
-            )
-            .addTag(ReportWorker.TAG)
-            .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            FALLBACK_NAME,
-            ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE,
-            request
         )
     }
 }

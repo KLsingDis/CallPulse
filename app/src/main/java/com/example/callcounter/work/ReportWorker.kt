@@ -40,22 +40,16 @@ class ReportWorker(
 
     companion object {
         const val UNIQUE_NAME = "callpulse_daily_report"
+        const val PERIODIC_PREFIX = "callpulse_periodic"
         const val TAG = "callpulse_report"
-        private const val KEY_MANUAL = "manual"
-        private const val KEY_SLOT = "slot"
+        const val KEY_MANUAL = "manual"
+        const val KEY_SLOT = "slot"
         private val runLock = Mutex()
 
         fun enqueueNow(context: Context) {
             enqueue(context, manual = true, slot = "")
         }
 
-        /**
-         * 自动上报。
-         *
-         * `slot` 参与唯一工作名（2026-12-01 修）：原来 `UNIQUE_NAME` 是固定值 +
-         * `ExistingWorkPolicy.REPLACE`，两个时隙前后脚触发时，后一个会**取消掉**
-         * 还没跑完的前一个，导致 10:30 的数据直接丢失。
-         */
         fun enqueueAutomatic(context: Context, slot: String) {
             enqueue(context, manual = false, slot = slot)
         }
@@ -97,17 +91,15 @@ class ReportWorker(
         if (!manual && !prefs.reportEnabled) {
             return Result.success()
         }
-        if (prefs.personName.isBlank()) {
-            setStatus(prefs, context.getString(R.string.report_need_config))
-            return Result.failure()
+        val today = dayString()
+        val removedOld = prefs.purgePendingExcept(today)
+        if (runAttemptCount > 0 && removedOld > 0) {
+            // 重试跨过零点：旧日期数据直接丢弃，只在当天继续。
+            return Result.success()
         }
-        val botMode = prefs.reportMode == PrefsHelper.MODE_BOT
-        if (botMode && prefs.botWebhookUrl.isBlank()) {
-            setStatus(prefs, context.getString(R.string.report_need_config_bot))
-            return Result.failure()
-        }
-        if (!botMode && (prefs.serverUrl.isBlank() || prefs.reportToken.isBlank())) {
-            setStatus(prefs, context.getString(R.string.report_need_config_server))
+        val phone = prefs.boundPhone.trim()
+        if (phone.isEmpty()) {
+            setStatus(prefs, context.getString(R.string.report_status_unbound))
             return Result.failure()
         }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG)
@@ -116,17 +108,19 @@ class ReportWorker(
             setStatus(prefs, context.getString(R.string.report_status_no_permission))
             return Result.failure()
         }
+        if (slot.isNotEmpty() && prefs.isSlotDoneToday(slot, today)) {
+            setStatus(prefs, context.getString(R.string.report_status_slot_done, slot))
+            return Result.success()
+        }
 
         val stats = loadTodayStats(context, prefs)
         val now = Date()
-        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
-        // 工作时段：只在「仅统计工作时段」开启时随包上报，服务端据此解释这批数字
         val onlyWorkHours = prefs.onlyWorkHours
         val (windowStartMin, windowEndMin) =
             ReportSlots.parseWindow(prefs.workStart, prefs.workEnd)
         val payload = ReportPayload(
-            person = prefs.personName.trim(),
-            date = date,
+            person = phone,
+            date = today,
             outgoing = stats.outgoing,
             incoming = stats.incoming,
             deviceId = Settings.Secure.getString(
@@ -143,18 +137,9 @@ class ReportWorker(
             windowEnd = if (onlyWorkHours) ReportSlots.format(windowEndMin) else ""
         )
 
-        // 先把离线积压的旧日期补发，再发今天。今天的记录不重复补发。
-        // 旧记录失败不能阻塞今天的上报，因此失败时保留在队列里继续尝试。
-        val queued = prefs.takePending(3).filter { it.date != date }
-        for (item in queued) {
-            val queuedResult = sendPayload(prefs, item)
-            if (queuedResult.success) {
-                prefs.removePending(item)
-            }
-        }
-
-        val result = sendPayload(prefs, payload)
+        val result = ReportClient.sendTodayReport(phone, payload)
         if (result.success) {
+            if (slot.isNotEmpty()) prefs.markSlotSuccess(slot, today)
             prefs.removePending(payload)
             prefs.lastReportTime = System.currentTimeMillis()
             val pending = prefs.pendingCount()
@@ -174,6 +159,13 @@ class ReportWorker(
             return Result.success()
         }
 
+        if (isNonRetryable(result)) {
+            prefs.removePending(payload)
+            prefs.lastReportTime = System.currentTimeMillis()
+            setStatus(prefs, context.getString(R.string.report_status_failed, result.message))
+            return Result.failure()
+        }
+
         prefs.enqueuePending(payload)
         prefs.lastReportTime = System.currentTimeMillis()
         setStatus(
@@ -183,11 +175,19 @@ class ReportWorker(
         return retryOrFail()
     }
 
+    private fun isNonRetryable(result: SendResult): Boolean = result.code in setOf(
+        "DATE_NOT_TODAY",
+        "SLOT_INVALID",
+        "PHONE_UNBOUND",
+        "ACCOUNT_DISABLED",
+        "PHONE_INVALID",
+        "CONFIG_MISSING"
+    )
+
     private suspend fun loadTodayStats(context: Context, prefs: PrefsHelper): CallStats =
         runCatching {
             val container = (context.applicationContext as CallPulseApp).container
             val settings = container.settingsStore.settings
-            // 时间窗：只在「仅统计工作时段」开启时生效，关掉即退化为全天口径
             val window = if (prefs.onlyWorkHours) {
                 ReportSlots.parseWindow(prefs.workStart, prefs.workEnd)
             } else {
@@ -208,17 +208,12 @@ class ReportWorker(
         return if (runAttemptCount < 3) Result.retry() else Result.failure()
     }
 
-    private fun sendPayload(prefs: PrefsHelper, payload: ReportPayload): SendResult {
-        return if (prefs.reportMode == PrefsHelper.MODE_BOT) {
-            ReportClient.sendToBot(prefs.botWebhookUrl, payload)
-        } else {
-            ReportClient.send(prefs.serverUrl, prefs.reportToken, payload)
-        }
-    }
-
     private fun setStatus(prefs: PrefsHelper, status: String) {
         prefs.lastReportStatus = status
     }
+
+    private fun dayString(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     private fun appVersion(context: Context): String {
         return try {

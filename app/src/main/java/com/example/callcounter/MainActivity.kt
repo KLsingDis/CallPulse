@@ -2,7 +2,6 @@ package com.example.callcounter
 
 import android.Manifest
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -26,11 +25,11 @@ import com.example.callcounter.data.prefs.UserSettings
 import com.example.callcounter.databinding.ActivityMainBinding
 import com.example.callcounter.databinding.ItemPeriodDetailRowBinding
 import com.example.callcounter.di.AppContainer
-import com.example.callcounter.domain.ReportConfig
-import com.example.callcounter.domain.ReportConfigError
-import com.example.callcounter.domain.ReportConfigValidator
-import com.example.callcounter.domain.ReportSlots
+import com.example.callcounter.domain.SetupGuideMode
+import com.example.callcounter.domain.SetupGuidePolicy
+import com.example.callcounter.domain.SetupState
 import com.example.callcounter.domain.StatsViewMode
+import com.example.callcounter.domain.TodayOnlyPolicy
 import com.example.callcounter.ui.main.MainUiEvent
 import com.example.callcounter.ui.main.MainUiState
 import com.example.callcounter.ui.main.MainViewModel
@@ -40,9 +39,13 @@ import com.example.callcounter.work.ReportScheduler
 import com.example.callcounter.work.ReportWorker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
- * 纯视图层：只做三件事——把用户操作转成 ViewModel 调用、把 state 映射到控件、处理 Android 权限与通知。
+ * 视图层：把用户操作转成 ViewModel 调用、把 state 映射到控件、处理 Android 权限与通知。
  */
 class MainActivity : AppCompatActivity() {
 
@@ -98,45 +101,87 @@ class MainActivity : AppCompatActivity() {
         notificationHelper = NotificationHelper(this)
 
         initViews()
-        loadUploadSettings()
         observeUploadWork()
         observeViewModel()
-        if (viewModel.onboardingSeen) {
+        if (prefs.reportEnabled && prefs.boundPhone.isBlank()) {
+            // 旧版本升级：旧的服务器/令牌配置不再可用，关闭旧排程并重新走手机号绑定。
+            prefs.reportEnabled = false
+            ReportScheduler.cancel(this)
+        }
+        val guideMode = handleSetupGuide()
+        updateReportCard()
+        if (guideMode == SetupGuideMode.NONE || guideMode == SetupGuideMode.UPDATE_SUMMARY) {
             checkPermissions()
-        } else {
-            binding.root.post { showOnboarding(firstLaunch = true) }
         }
     }
 
     override fun onResume() {
         super.onResume()
         refreshStats()
-        updateUploadStatus()
-        // 2026-12-01 修：冷启动/升级后要重排闹钟。
-        // 原实现只在「点保存」时调 schedule()，于是「装上 → 填好 → 忘了点保存」
-        // 或「系统清理了闹钟」之后，就永远不再上报，且没有任何提示。
-        // 每次回到前台重排一次是幂等的（schedule 内部先 cancel 再 set）。
-        if (prefs.reportEnabled) {
+        updateReportCard()
+        if (prefs.reportEnabled && prefs.boundPhone.isNotBlank()) {
             ReportScheduler.schedule(this)
-            maybeAutoSyncOnResume()
+            maybeCatchUpToday()
         }
     }
 
-    private fun maybeAutoSyncOnResume() {
-        val person = prefs.personName.trim()
-        if (person.isEmpty()) return
-        val botMode = prefs.reportMode == PrefsHelper.MODE_BOT
-        if (botMode && prefs.botWebhookUrl.isBlank()) return
-        if (!botMode && (prefs.serverUrl.isBlank() || prefs.reportToken.isBlank())) return
-        if (!hasCallLogPermission()) return
+    private fun handleSetupGuide(): SetupGuideMode {
+        val mode = SetupGuidePolicy.modeFor(
+            SetupState(
+                lastSeenVersionCode = prefs.lastSeenVersionCode,
+                currentVersionCode = BuildConfig.VERSION_CODE,
+                bound = prefs.boundPhone.isNotBlank(),
+                hasCallLogPermission = hasCallLogPermission(),
+                scheduled = prefs.scheduledSlots.isNotBlank()
+            )
+        )
+        when (mode) {
+            SetupGuideMode.FULL_GUIDE,
+            SetupGuideMode.UPDATE_NEEDS_ACTION ->
+                startActivity(Intent(this, SetupGuideActivity::class.java))
 
+            SetupGuideMode.UPDATE_SUMMARY -> {
+                prefs.lastSeenVersionCode = BuildConfig.VERSION_CODE
+                showUpdateSummaryDialog()
+            }
+
+            SetupGuideMode.NONE -> Unit
+        }
+        return mode
+    }
+
+    private fun showUpdateSummaryDialog() {
+        val name = prefs.boundDisplayName.ifBlank { prefs.boundUsername }
+        val slots = ReportScheduler.activeSlots(prefs).joinToString("、") { it.label }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.setup_update_title)
+            .setMessage(getString(R.string.setup_update_summary_message, name, slots))
+            .setPositiveButton(R.string.setup_open_guide) { _, _ ->
+                startActivity(Intent(this, SetupGuideActivity::class.java))
+            }
+            .setNegativeButton(R.string.close, null)
+            .show()
+    }
+
+    private fun maybeCatchUpToday() {
+        if (!hasCallLogPermission()) return
         val now = System.currentTimeMillis()
         val cooldownMs = 30 * 60 * 1000L
-        if (now - prefs.lastReportTime < cooldownMs || now - lastAutoSyncAttemptMs < cooldownMs) {
-            return
+        if (now - lastAutoSyncAttemptMs < cooldownMs) return
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        prefs.purgePendingExcept(today)
+        val slots = ReportScheduler.activeSlots(prefs)
+        val nowMinute = Calendar.getInstance().let {
+            it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE)
         }
+        val done = slots
+            .filter { prefs.isSlotDoneToday(it.label, today) }
+            .map { it.label }
+            .toSet()
+        val missing = TodayOnlyPolicy.latestMissingSlot(slots, nowMinute, done) ?: return
         lastAutoSyncAttemptMs = now
-        ReportWorker.enqueueNow(this)
+        ReportWorker.enqueueAutomatic(this, missing)
+        binding.reportCard.tvUploadStatus.setText(R.string.report_uploading)
     }
 
     private fun initViews() {
@@ -151,7 +196,7 @@ class MainActivity : AppCompatActivity() {
                     true
                 }
                 R.id.action_guide -> {
-                    showOnboarding(firstLaunch = false)
+                    startActivity(Intent(this, SetupGuideActivity::class.java))
                     true
                 }
                 else -> false
@@ -175,52 +220,24 @@ class MainActivity : AppCompatActivity() {
                 rawDedupMinutes = binding.settingsCard.etDedup.text.toString(),
                 filterShortNumbers = binding.settingsCard.switchFilterShort.isChecked
             )
-            saveUploadSettings()
         }
         binding.btnRefresh.setOnClickListener { refreshStats() }
-        binding.reportCard.btnUploadNow.setOnClickListener { uploadNow() }
-        binding.reportCard.switchUseBot.setOnCheckedChangeListener { _, _ ->
-            updateReportModeVisibility()
+        binding.reportCard.btnSetup.setOnClickListener {
+            startActivity(Intent(this, SetupGuideActivity::class.java))
         }
-    }
-
-    private fun loadUploadSettings() {
-        binding.reportCard.switchUpload.isChecked = prefs.reportEnabled
-        binding.reportCard.switchUseBot.isChecked = prefs.reportMode == PrefsHelper.MODE_BOT
-        binding.reportCard.etPersonName.setText(prefs.personName)
-        binding.reportCard.etServerUrl.setText(prefs.serverUrl)
-        binding.reportCard.etReportToken.setText(prefs.reportToken)
-        binding.reportCard.etBotWebhook.setText(prefs.botWebhookUrl)
-        // 2026-12-01：工作时段与上报节点（门店可自定义）
-        binding.reportCard.etReportTimes.setText(prefs.reportTimes)
-        binding.reportCard.etWorkStart.setText(prefs.workStart)
-        binding.reportCard.etWorkEnd.setText(prefs.workEnd)
-        binding.reportCard.switchOnlyWorkHours.isChecked = prefs.onlyWorkHours
-        updateReportModeVisibility()
-        updateUploadStatus()
-    }
-
-    private fun updateReportModeVisibility() {
-        val botMode = binding.reportCard.switchUseBot.isChecked
-        binding.reportCard.layoutServerFields.isVisible = !botMode
-        binding.reportCard.layoutBotFields.isVisible = botMode
     }
 
     private fun observeUploadWork() {
         WorkManager.getInstance(this)
-            .getWorkInfosForUniqueWorkLiveData(ReportWorker.UNIQUE_NAME)
+            .getWorkInfosByTagLiveData(ReportWorker.TAG)
             .observe(this) { infos ->
-                val info = infos?.lastOrNull() ?: return@observe
-                when (info.state) {
-                    WorkInfo.State.ENQUEUED,
-                    WorkInfo.State.RUNNING ->
-                        binding.reportCard.tvUploadStatus.setText(R.string.report_uploading)
-
-                    WorkInfo.State.SUCCEEDED,
-                    WorkInfo.State.FAILED ->
-                        updateUploadStatus()
-
-                    else -> Unit
+                val running = infos?.any {
+                    it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING
+                } == true
+                if (running) {
+                    binding.reportCard.tvUploadStatus.setText(R.string.report_uploading)
+                } else {
+                    updateReportCard()
                 }
             }
     }
@@ -341,114 +358,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun readReportConfig(): ReportConfig = ReportConfig.fromInput(
-        person = binding.reportCard.etPersonName.text?.toString().orEmpty(),
-        botMode = binding.reportCard.switchUseBot.isChecked,
-        webhookUrl = binding.reportCard.etBotWebhook.text?.toString().orEmpty(),
-        serverUrl = binding.reportCard.etServerUrl.text?.toString().orEmpty(),
-        token = binding.reportCard.etReportToken.text?.toString().orEmpty()
-    )
-
-    private fun isDebuggable(): Boolean =
-        (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-
-    private fun ReportConfigError.messageRes(): Int = when (this) {
-        ReportConfigError.PERSON_REQUIRED -> R.string.report_need_config
-        ReportConfigError.WEBHOOK_REQUIRED -> R.string.report_need_config_bot
-        ReportConfigError.SERVER_CONFIG_REQUIRED -> R.string.report_need_config_server
-        ReportConfigError.URL_INVALID -> R.string.report_url_invalid
-        ReportConfigError.HTTPS_REQUIRED -> R.string.report_https_required
-    }
-
-    private fun saveUploadSettings() {
-        val config = readReportConfig()
-        val enabled = binding.reportCard.switchUpload.isChecked
-
-        // 2026-12-01：工作时段与上报节点。解析失败用默认值兜底，不让保存失败——
-        // 时段是设置项不是操作，用户打到一半（"10:"）不该被弹错误框拦住。
-        val rawTimes = binding.reportCard.etReportTimes.text?.toString()?.trim().orEmpty()
-        val parsedSlots = ReportSlots.parse(rawTimes)
-        if (rawTimes.isNotEmpty() && parsedSlots.isEmpty()) {
-            Toast.makeText(this, R.string.report_slot_invalid, Toast.LENGTH_LONG).show()
-            return
+    private fun updateReportCard() {
+        val bound = prefs.boundPhone.isNotBlank()
+        binding.reportCard.tvReportAccount.text = if (bound) {
+            val name = prefs.boundDisplayName.ifBlank { prefs.boundUsername }
+            val store = prefs.boundStoreName
+            if (store.isBlank()) {
+                getString(R.string.report_account_bound_short, name, prefs.boundPhone)
+            } else {
+                getString(R.string.report_account_bound, name, store, prefs.boundPhone)
+            }
+        } else {
+            getString(R.string.report_status_unbound)
         }
-        val (windowStart, windowEnd) = ReportSlots.parseWindow(
-            binding.reportCard.etWorkStart.text?.toString().orEmpty(),
-            binding.reportCard.etWorkEnd.text?.toString().orEmpty()
+        binding.reportCard.btnSetup.setText(
+            if (bound) R.string.report_setup_action else R.string.report_setup_start
         )
-        val effectiveSlots = ReportSlots.clampToWindow(
-            parsedSlots.ifEmpty { ReportSlots.parse(ReportSlots.DEFAULT_SLOTS) },
-            windowStart,
-            windowEnd
-        )
-        if (effectiveSlots.isEmpty()) {
-            // 全部节点在工作时段外：提示但按默认值保存，避免「一个闹钟都不排」
-            Toast.makeText(this, R.string.report_window_hint, Toast.LENGTH_LONG).show()
-        }
 
-        prefs.personName = config.person
-        prefs.serverUrl = config.serverUrl
-        prefs.reportToken = config.token
-        prefs.botWebhookUrl = config.webhookUrl
-        prefs.reportMode = if (config.botMode) PrefsHelper.MODE_BOT else PrefsHelper.MODE_SERVER
-        prefs.reportTimes = ReportSlots.serialize(
-            effectiveSlots.ifEmpty { ReportSlots.parse(ReportSlots.DEFAULT_SLOTS) }
-        )
-        prefs.workStart = ReportSlots.format(windowStart)
-        prefs.workEnd = ReportSlots.format(windowEnd)
-        prefs.onlyWorkHours = binding.reportCard.switchOnlyWorkHours.isChecked
-
-        if (!enabled) {
-            prefs.reportEnabled = false
-            ReportScheduler.cancel(this)
-            updateUploadStatus()
-            return
-        }
-
-        val error = ReportConfigValidator.validate(config, isDebuggable())
-        if (error != null) {
-            disableUpload(error.messageRes())
-            return
-        }
-
-        prefs.reportEnabled = true
-        ReportScheduler.schedule(this)
-        updateUploadStatus()
-        if (!ReportScheduler.isExactAlarmAllowed(this)) {
-            showExactAlarmDialog()
-        }
-    }
-
-    private fun disableUpload(messageRes: Int) {
-        prefs.reportEnabled = false
-        binding.reportCard.switchUpload.isChecked = false
-        ReportScheduler.cancel(this)
-        updateUploadStatus()
-        Toast.makeText(this, messageRes, Toast.LENGTH_LONG).show()
-    }
-
-    private fun uploadNow() {
-        val config = readReportConfig()
-        val error = ReportConfigValidator.validate(config, isDebuggable())
-        if (error != null) {
-            Toast.makeText(this, error.messageRes(), Toast.LENGTH_LONG).show()
-            return
-        }
-
-        prefs.personName = config.person
-        prefs.serverUrl = config.serverUrl
-        prefs.reportToken = config.token
-        prefs.botWebhookUrl = config.webhookUrl
-        prefs.reportMode = if (config.botMode) PrefsHelper.MODE_BOT else PrefsHelper.MODE_SERVER
-        ReportWorker.enqueueNow(this)
-        binding.reportCard.tvUploadStatus.setText(R.string.report_uploading)
-    }
-
-    private fun updateUploadStatus() {
         val base = if (prefs.reportEnabled) {
-            // 按实际配置渲染节点列表，不再写死 18:30
             val slots = ReportScheduler.activeSlots(prefs)
-            val labels: String = slots.joinToString("、") { it.label }
+            val labels = slots.joinToString("、") { it.label }
             getString(
                 R.string.report_status_enabled,
                 if (labels.isEmpty()) "—" else labels,
@@ -463,36 +392,6 @@ class MainActivity : AppCompatActivity() {
         } else {
             base + "\n" + getString(R.string.report_status_last, last)
         }
-    }
-
-    private fun showExactAlarmDialog() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.report_exact_alarm_title)
-            .setMessage(R.string.report_exact_alarm_message)
-            .setPositiveButton(R.string.report_exact_alarm_go) { _, _ ->
-                runCatching {
-                    startActivity(ReportScheduler.exactAlarmSettingsIntent(this))
-                }
-            }
-            .setNegativeButton(R.string.close, null)
-            .show()
-    }
-
-    private fun showOnboarding(firstLaunch: Boolean) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.onboarding_title)
-            .setMessage(R.string.onboarding_message)
-            .setPositiveButton(R.string.onboarding_start) { _, _ ->
-                if (firstLaunch) viewModel.markOnboardingSeen()
-                checkPermissions()
-            }
-            .setNegativeButton(if (firstLaunch) R.string.onboarding_later else R.string.close) { _, _ ->
-                if (firstLaunch) {
-                    viewModel.markOnboardingSeen()
-                    checkPermissions()
-                }
-            }
-            .show()
     }
 
     private fun checkPermissions() {

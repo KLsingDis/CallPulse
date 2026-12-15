@@ -36,13 +36,16 @@
 ```text
 app/src/main/java/com/example/callcounter/
 ├── CallPulseApp.kt              # Application，持有 AppContainer
-├── MainActivity.kt              # 视图层：渲染 state、权限、通知、引导
+├── MainActivity.kt              # 视图层：渲染 state、权限、通知、更新检查
+├── SetupGuideActivity.kt        # 安装/更新引导：手机号绑定 + 权限检查
 ├── di/AppContainer.kt           # 手写依赖容器（无 DI 框架）
 ├── domain/
 │   ├── CallLogRules.kt          # 统计口径：去重窗口、短号开关与阈值
 │   ├── CallLogProcessor.kt      # 纯函数：过滤 → 排序 → 去重 → 汇总/按天
-│   ├── ReportConfig.kt          # 上报表单归一化与校验（纯函数）
-│   ├── ReportSlots.kt           # 上报时隙解析、工作时段裁剪
+│   ├── ReportConfig.kt          # 手机号/上报配置校验辅助
+│   ├── ReportSlots.kt           # 上报时隙解析（默认 11:00,15:00,18:00）
+│   ├── SetupGuidePolicy.kt      # 首次安装/更新引导分流 + 手机号校验
+│   ├── TodayOnlyPolicy.kt       # 仅今日上传判定 + 今日缺失节点自愈
 │   ├── StatsPeriods.kt          # 周从周一、月从 1 日
 │   └── StatsViewMode.kt         # DAY / WEEK / MONTH
 ├── data/
@@ -50,8 +53,8 @@ app/src/main/java/com/example/callcounter/
 │   ├── prefs/SettingsStore.kt   # 设置抽象 + SharedPreferences 实现
 │   ├── repo/StatsRepository.kt  # 统计仓库接口与默认实现
 │   └── source/CallLogSource.kt  # CallLog Provider 查询
-├── net/ReportClient.kt          # 服务器 API / 群机器人 webhook 客户端
-├── work/                        # ReportScheduler（闹钟）、ReportWorker（任务）
+├── net/ReportClient.kt          # SaaS bind / 今日上报 / 旧版兼容客户端
+├── work/                        # ReportScheduler（WorkManager+闹钟）、ReportWorker（今日上报）
 ├── receiver/                    # 开机/时间变更/闹钟广播接收器
 ├── ui/main/
 │   ├── MainUiState.kt           # 单一状态源
@@ -91,7 +94,9 @@ app/src/main/java/com/example/callcounter/
 | Repository | 注入假 `CallLogSource` + 固定 `Clock` + 测试调度器 | `.../data/repo` |
 | ViewModel | 假 Repository / 假 SettingsStore + `Dispatchers.setMain` | `.../ui/main` |
 | 上报配置/时隙 | 纯 JVM 单测 | `ReportConfigTest.kt`、`ReportSlotsTest.kt` |
-| UI | 人工验收（权限、旋转、深浅色、中英文） | 真机 |
+| 引导策略/仅今日策略 | 纯 JVM 单测 | `SetupGuidePolicyTest.kt`、`TodayOnlyPolicyTest.kt` |
+| 网络解析 | JVM 单测（JSON 解析） | `ReportClientTest.kt` |
+| UI | 人工验收（权限、旋转、深浅色、中英文、引导/更新流程） | 真机 |
 
 执行：
 
@@ -108,8 +113,9 @@ app/src/main/java/com/example/callcounter/
 - **新增统计字段**（如通话时长/接通数）：先改 `CallStats` → `CallLogProcessor` → 加单测 → 最后改 UI，禁止在 Activity 里计算。
 - **新数据来源**（Room、服务端）：实现 `StatsRepository`，在 `AppContainer` 替换即可，ViewModel 与 UI 不动。
 - **新增页面**：沿用 `ui/<feature>` + `MainViewModel` 的 State/Event 模式；跨页面共享逻辑放 `domain`，不要互相引用 ViewModel。
-- **修改上报配置/校验**：表单纯函数是 `domain/ReportConfig.kt`（`ReportConfigValidator` + `ReportConfigTest`）；时隙解析是 `domain/ReportSlots.kt`；网络发送在 `net/ReportClient.kt`，调度与执行在 `work/`、`receiver/`；服务端在 `server/`（FastAPI + 飞书）。不要照搬 `archive/` 下的早期设计稿。
-- **测试**：Android 单测 `gradlew.bat :app:testDebugUnitTest`；服务端在 `server/` 下 `python -m unittest discover -s tests -t . -v`。
+- **修改上报/绑定流程**：手机号校验与账号绑定在 `SetupGuideActivity.kt` + `net/ReportClient.bind()`；引导触发策略在 `domain/SetupGuidePolicy.kt`；仅今日判定/自愈在 `domain/TodayOnlyPolicy.kt`；时隙解析在 `domain/ReportSlots.kt`；调度与执行在 `work/`、`receiver/`；数据写入配单 SaaS（`aunties-ordering-saas-wt-license` 的 `/api/v1/callpulse/*`）。旧版 Feishu 服务仍在 `server/`，仅作历史兼容；`archive/` 下内容不要照搬。
+- **测试**：Android 单测 `gradlew.bat :app:testDebugUnitTest`；旧版服务端在 `server/` 下 `python -m unittest discover -s tests -t . -v`；配单 SaaS 测试在 `E:\代码块\阿姨匹配\aunties-ordering-saas-wt-license` 下 `python -m pytest tests/test_callpulse_integration.py tests/test_activity_report.py -q`。
+- **构建注入**：`SAAS_BASE_URL` / `SAAS_API_KEY` 从环境变量或 Gradle 属性注入 `BuildConfig`；禁止写入仓库。
 
 ## 7. 权限与通知
 

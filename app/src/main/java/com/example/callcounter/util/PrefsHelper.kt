@@ -29,20 +29,23 @@ class PrefsHelper(context: Context) {
         private const val KEY_LAST_REPORT_STATUS = "last_report_status"
         private const val KEY_LAST_REPORT_TIME = "last_report_time"
         private const val KEY_PENDING_REPORTS = "pending_reports"
-
-        // 2026-12-01 门店可自定义：工作时段 + 上报节点
         private const val KEY_REPORT_TIMES = "report_times"
         private const val KEY_WORK_START = "report_work_start"
         private const val KEY_WORK_END = "report_work_end"
         private const val KEY_ONLY_WORK_HOURS = "report_only_work_hours"
         private const val KEY_SCHEDULED_SLOTS = "report_scheduled_slots"
+        private const val KEY_BOUND_PHONE = "bound_phone"
+        private const val KEY_BOUND_USERNAME = "bound_username"
+        private const val KEY_BOUND_DISPLAY_NAME = "bound_display_name"
+        private const val KEY_BOUND_STORE_NAME = "bound_store_name"
+        private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
+        private const val KEY_SLOT_SUCCESS_PREFIX = "slot_success_"
 
         const val MODE_SERVER = "server"
         const val MODE_BOT = "bot"
 
         /**
-         * 不内置任何服务器地址或令牌：不同门店各自配置，
-         * 密钥不得写入 APK 源码或仓库历史。
+         * 不内置任何服务器地址或令牌，密钥通过构建期配置注入，不得写入仓库。
          */
         const val DEFAULT_SERVER_URL = ""
         const val DEFAULT_REPORT_TOKEN = ""
@@ -114,7 +117,28 @@ class PrefsHelper(context: Context) {
         get() = prefs.getLong(KEY_LAST_REPORT_TIME, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_REPORT_TIME, value).apply()
 
-    /** 上报节点，逗号分隔的 "HH:mm"，如 "10:30,18:30"。 */
+    /** 绑定手机号（与 SaaS 系统账号关联的唯一输入项）。 */
+    var boundPhone: String
+        get() = prefs.getString(KEY_BOUND_PHONE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_BOUND_PHONE, value).apply()
+
+    var boundUsername: String
+        get() = prefs.getString(KEY_BOUND_USERNAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_BOUND_USERNAME, value).apply()
+
+    var boundDisplayName: String
+        get() = prefs.getString(KEY_BOUND_DISPLAY_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_BOUND_DISPLAY_NAME, value).apply()
+
+    var boundStoreName: String
+        get() = prefs.getString(KEY_BOUND_STORE_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_BOUND_STORE_NAME, value).apply()
+
+    var lastSeenVersionCode: Int
+        get() = prefs.getInt(KEY_LAST_SEEN_VERSION_CODE, 0)
+        set(value) = prefs.edit().putInt(KEY_LAST_SEEN_VERSION_CODE, value).apply()
+
+    /** 上报节点，逗号分隔的 "HH:mm"，默认 11:00,15:00,18:00。 */
     var reportTimes: String
         get() = prefs.getString(KEY_REPORT_TIMES, ReportSlots.DEFAULT_SLOTS)
             ?: ReportSlots.DEFAULT_SLOTS
@@ -132,20 +156,13 @@ class PrefsHelper(context: Context) {
             ?: ReportSlots.DEFAULT_END
         set(value) = prefs.edit().putString(KEY_WORK_END, value).apply()
 
-    /**
-     * 是否只统计工作时段内的通话（默认开）。
-     *
-     * 关掉即退化为「全天统计、只在节点上报」——给那些下班后也要接客户电话的门店用。
-     */
     var onlyWorkHours: Boolean
         get() = prefs.getBoolean(KEY_ONLY_WORK_HOURS, true)
         set(value) = prefs.edit().putBoolean(KEY_ONLY_WORK_HOURS, value).apply()
 
     /**
-     * 上一次真正排进 AlarmManager 的时隙。
-     *
-     * 改节点时 `reportTimes` 已经是新值，只扫当前值会漏掉旧自定义节点，
-     * 导致旧闹钟残留触发；清理时必须把上次排过的节点一起撤销。
+     * 上一次真正排进 AlarmManager / WorkManager 的时隙。
+     * 改节点时用于撤销旧节点，避免残留。
      */
     var scheduledSlots: String
         get() = prefs.getString(KEY_SCHEDULED_SLOTS, "") ?: ""
@@ -158,14 +175,37 @@ class PrefsHelper(context: Context) {
             .apply()
     }
 
+    fun markSlotSuccess(slot: String, date: String) {
+        prefs.edit().putString(KEY_SLOT_SUCCESS_PREFIX + slot, date).apply()
+    }
+
+    fun isSlotDoneToday(slot: String, today: String): Boolean =
+        (prefs.getString(KEY_SLOT_SUCCESS_PREFIX + slot, "") ?: "") == today
+
     /**
-     * 入队待补发。
-     *
-     * 去重键是 **date + slot**，不是仅 date（2026-12-01 修）。
-     * 多时隙场景下：10:30 上报失败入队 → 18:30 上报成功 → 若按 date 去重，
-     * 10:30 那条会被清掉，「上午打了多少」永远答不出来。
-     * 虽然 18:30 是更大的累计值、总数上大概率对，但时隙留痕丢失是静默的。
+     * 清理非今天的待补发记录，返回被清理的条数。
+     * 仅上传今日数据：升级遗留或跨零点的历史记录直接丢弃，绝不发送。
      */
+    @Synchronized
+    fun purgePendingExcept(today: String): Int {
+        val array = JSONArray(pendingReportsRaw)
+        val kept = JSONArray()
+        var removed = 0
+        for (index in 0 until array.length()) {
+            val item = array.optString(index)
+            val parsed = ReportPayload.fromJsonString(item)
+            if (parsed != null && parsed.date == today) {
+                kept.put(item)
+            } else {
+                removed++
+            }
+        }
+        if (removed > 0) {
+            prefs.edit().putString(KEY_PENDING_REPORTS, kept.toString()).apply()
+        }
+        return removed
+    }
+
     @Synchronized
     fun enqueuePending(payload: ReportPayload) {
         val array = JSONArray(pendingReportsRaw)
@@ -173,21 +213,13 @@ class PrefsHelper(context: Context) {
         for (index in 0 until array.length()) {
             val item = array.optString(index)
             val parsed = ReportPayload.fromJsonString(item)
-            if (parsed == null || sameSlot(parsed, payload)) continue
+            if (parsed == null || parsed.date != payload.date || sameSlot(parsed, payload)) continue
             kept.put(item)
         }
         kept.put(payload.toJsonString())
-        val trimmed = if (kept.length() > 60) {
-            JSONArray().apply {
-                for (index in kept.length() - 60 until kept.length()) put(kept.get(index))
-            }
-        } else {
-            kept
-        }
-        prefs.edit().putString(KEY_PENDING_REPORTS, trimmed.toString()).apply()
+        prefs.edit().putString(KEY_PENDING_REPORTS, kept.toString()).apply()
     }
 
-    /** 同一天同一时隙视为同一条；空 slot（老版本/手工上报）退化为按天判断。 */
     private fun sameSlot(a: ReportPayload, b: ReportPayload): Boolean {
         if (a.date != b.date) return false
         if (a.slot.isEmpty() || b.slot.isEmpty()) return true
@@ -195,13 +227,13 @@ class PrefsHelper(context: Context) {
     }
 
     @Synchronized
-    fun takePending(limit: Int = 10): List<ReportPayload> {
+    fun takePending(limit: Int = 10, today: String): List<ReportPayload> {
         val array = JSONArray(pendingReportsRaw)
         val result = mutableListOf<ReportPayload>()
         var index = 0
         while (index < array.length() && result.size < limit) {
             val parsed = ReportPayload.fromJsonString(array.optString(index))
-            if (parsed != null) result.add(parsed)
+            if (parsed != null && parsed.date == today) result.add(parsed)
             index++
         }
         return result

@@ -13,10 +13,10 @@ package com.example.callcounter.domain
  */
 object ReportSlots {
 
-    const val MAX_SLOTS = 6
+    const val MAX_SLOTS = 3
     const val DEFAULT_START = "09:30"
     const val DEFAULT_END = "18:30"
-    const val DEFAULT_SLOTS = "10:30,18:30"
+    const val DEFAULT_SLOTS = "11:00,15:00,18:00"
 
     /** 一个时隙：一天中的分钟数 + 展示用 HH:mm。 */
     data class Slot(val minuteOfDay: Int, val label: String)

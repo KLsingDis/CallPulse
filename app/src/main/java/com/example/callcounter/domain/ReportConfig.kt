@@ -41,6 +41,13 @@ enum class ReportConfigError {
  */
 object ReportConfigValidator {
 
+    fun validatePhone(raw: String): String? {
+        val phone = raw.trim()
+        if (phone.isEmpty()) return "请输入手机号"
+        if (!PhoneNumber.isValid(phone)) return "请输入正确的 11 位手机号"
+        return null
+    }
+
     fun validate(config: ReportConfig, debuggable: Boolean): ReportConfigError? {
         if (config.person.isEmpty()) return ReportConfigError.PERSON_REQUIRED
         if (config.botMode) {
