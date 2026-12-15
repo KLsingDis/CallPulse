@@ -21,6 +21,7 @@ import com.example.callcounter.data.model.ReportPayload
 import com.example.callcounter.domain.CallLogRules
 import com.example.callcounter.domain.ReportSlots
 import com.example.callcounter.domain.StatsViewMode
+import com.example.callcounter.domain.TodayOnlyPolicy
 import com.example.callcounter.net.ReportClient
 import com.example.callcounter.net.SendResult
 import com.example.callcounter.util.PrefsHelper
@@ -29,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -42,6 +44,9 @@ class ReportWorker(
         const val UNIQUE_NAME = "callpulse_daily_report"
         const val PERIODIC_PREFIX = "callpulse_periodic"
         const val TAG = "callpulse_report"
+
+        /** 仅一次性任务使用的 tag，供首页观察上报进度时排除长期 ENQUEUED 的周期任务。 */
+        const val TAG_ONESHOT = "callpulse_report_oneshot"
         const val KEY_MANUAL = "manual"
         const val KEY_SLOT = "slot"
         private val runLock = Mutex()
@@ -68,6 +73,7 @@ class ReportWorker(
                     TimeUnit.SECONDS
                 )
                 .addTag(TAG)
+                .addTag(TAG_ONESHOT)
                 .build()
             val name = if (slot.isBlank()) UNIQUE_NAME else "$UNIQUE_NAME:$slot"
             WorkManager.getInstance(context).enqueueUniqueWork(
@@ -86,7 +92,7 @@ class ReportWorker(
         val context = applicationContext
         val prefs = PrefsHelper(context)
         val manual = inputData.getBoolean(KEY_MANUAL, false)
-        val slot = inputData.getString(KEY_SLOT).orEmpty()
+        val requestedSlot = inputData.getString(KEY_SLOT).orEmpty()
 
         if (!manual && !prefs.reportEnabled) {
             return Result.success()
@@ -108,7 +114,20 @@ class ReportWorker(
             setStatus(prefs, context.getString(R.string.report_status_no_permission))
             return Result.failure()
         }
-        if (slot.isNotEmpty() && prefs.isSlotDoneToday(slot, today)) {
+        val nowMinute = Calendar.getInstance().let {
+            it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE)
+        }
+        val slot = if (requestedSlot.isNotEmpty()) {
+            requestedSlot
+        } else if (manual) {
+            TodayOnlyPolicy.slotForManualReport(
+                ReportScheduler.activeSlots(prefs),
+                nowMinute
+            )?.label.orEmpty()
+        } else {
+            ""
+        }
+        if (!manual && slot.isNotEmpty() && prefs.isSlotDoneToday(slot, today)) {
             setStatus(prefs, context.getString(R.string.report_status_slot_done, slot))
             return Result.success()
         }
@@ -139,7 +158,12 @@ class ReportWorker(
 
         val result = ReportClient.sendTodayReport(phone, payload)
         if (result.success) {
-            if (slot.isNotEmpty()) prefs.markSlotSuccess(slot, today)
+            val slotElapsed = ReportSlots.parseOne(slot)?.minuteOfDay?.let {
+                it <= nowMinute
+            } == true
+            if (slot.isNotEmpty() && (!manual || slotElapsed)) {
+                prefs.markSlotSuccess(slot, today)
+            }
             prefs.removePending(payload)
             prefs.lastReportTime = System.currentTimeMillis()
             val pending = prefs.pendingCount()

@@ -240,7 +240,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun observeUploadWork() {
         WorkManager.getInstance(this)
-            .getWorkInfosByTagLiveData(ReportWorker.TAG)
+            .getWorkInfosByTagLiveData(ReportWorker.TAG_ONESHOT)
             .observe(this) { infos ->
                 val running = infos?.any {
                     it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING

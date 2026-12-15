@@ -48,4 +48,31 @@ class TodayOnlyPolicyTest {
             ReportSlots.parse(ReportSlots.DEFAULT_SLOTS).map { it.label }
         )
     }
+
+    @Test
+    fun `manual report uses latest elapsed slot`() {
+        val slots = ReportSlots.parse("11:00,15:00,18:00")
+        assertEquals(
+            "11:00",
+            TodayOnlyPolicy.slotForManualReport(slots, 12 * 60)?.label
+        )
+        assertEquals(
+            "15:00",
+            TodayOnlyPolicy.slotForManualReport(slots, 16 * 60)?.label
+        )
+        assertEquals(
+            "18:00",
+            TodayOnlyPolicy.slotForManualReport(slots, 20 * 60)?.label
+        )
+    }
+
+    @Test
+    fun `manual report before first slot falls back to first slot`() {
+        val slots = ReportSlots.parse("11:00,15:00,18:00")
+        assertEquals(
+            "11:00",
+            TodayOnlyPolicy.slotForManualReport(slots, 9 * 60)?.label
+        )
+        assertNull(TodayOnlyPolicy.slotForManualReport(emptyList(), 9 * 60))
+    }
 }

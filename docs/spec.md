@@ -212,6 +212,8 @@ CallPulse (Android)
   4. 记录 `scheduledSlots` 供下次取消。
 - `ReportAlarmReceiver` 收到 slot 后调用 `ReportWorker.enqueueAutomatic(context, slot)`（一次性任务，唯一名 `callpulse_daily_report:<slot>`，`REPLACE`），同时重排次日闹钟。
 - `ReportWorker` 内记录每个 slot 成功日期/时间（`last_success_<slot>=YYYY-MM-DD`），供前台自愈判断今日缺失节点；同一 slot 重复触发直接跳过或幂等覆盖，不重复计数。
+- 首页「重新上报」走手动一次性任务（唯一名 `callpulse_daily_report`，`manual=true`）：`slot` 不能为空，由 `TodayOnlyPolicy.slotForManualReport` 取当前时刻之前最近的已到点节点，尚未到任何节点时回退首个节点；手动上报即使该节点今日已完成也要真正发送，但未到点的节点不记为今日已完成。
+- 首页观察上报进度只订阅一次性任务 tag `callpulse_report_oneshot`，不把长期 `ENQUEUED` 的周期任务当成正在上报（否则按钮会一直置灰、状态卡在「正在上报」）。
 - 精确闹钟缺失时不阻止引导完成；小米自启动/省电无法程序检测，提供「去系统设置」按钮与文案提示。
 - 绑定成功后立即 `schedule()`；未绑定或 `reportEnabled=false` 时 `cancel()`。
 - 不使用前台服务常驻（会产生持续通知）；不使用深层 Worker 链（避免 Nextcloud #15214 类断链问题）。
