@@ -67,6 +67,7 @@
     <string name="report_token_hint">上报令牌</string>
     <string name="report_bot_webhook_hint">飞书群机器人 webhook 地址</string>
     <string name="report_now">立即上报</string>
+    <string name="report_reupload">重新上报</string>
     <string name="report_status_disabled">未启用自动上报</string>
     <string name="report_status_enabled">已启用：每天 %1$s 自动上报（共 %2$d 个节点）</string>
     <string name="report_status_last">上次上报：%1$s</string>

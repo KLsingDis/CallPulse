@@ -69,6 +69,7 @@
     <string name="report_token_hint">Upload token</string>
     <string name="report_bot_webhook_hint">Feishu group-bot webhook URL</string>
     <string name="report_now">Upload Now</string>
+    <string name="report_reupload">Re-upload</string>
     <string name="report_status_disabled">Automatic upload is off</string>
     <string name="report_status_enabled">Enabled: upload daily at %1$s (%2$d slots)</string>
     <string name="report_status_last">Last upload: %1$s</string>

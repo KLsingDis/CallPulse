@@ -66,6 +66,7 @@ class MainActivity : AppCompatActivity() {
 
     private var permissionDenied = false
     private var lastAutoSyncAttemptMs = 0L
+    private var uploadRunning = false
 
     private val permissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -198,6 +199,23 @@ class MainActivity : AppCompatActivity() {
         binding.btnEditTarget.setOnClickListener { showTargetDialog() }
         binding.reportCard.root.setOnClickListener { openSetupGuide() }
         binding.reportCard.btnSetup.setOnClickListener { openSetupGuide() }
+        binding.reportCard.btnReupload.setOnClickListener { reuploadNow() }
+    }
+
+    private fun reuploadNow() {
+        if (uploadRunning) return
+        if (prefs.boundPhone.isBlank()) {
+            binding.reportCard.tvUploadStatus.setText(R.string.report_status_unbound)
+            return
+        }
+        if (!hasCallLogPermission()) {
+            binding.reportCard.tvUploadStatus.setText(R.string.report_status_no_permission)
+            return
+        }
+        uploadRunning = true
+        binding.reportCard.btnReupload.isEnabled = false
+        binding.reportCard.tvUploadStatus.setText(R.string.report_uploading)
+        ReportWorker.enqueueNow(this)
     }
 
     private fun showTargetDialog() {
@@ -227,6 +245,8 @@ class MainActivity : AppCompatActivity() {
                 val running = infos?.any {
                     it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING
                 } == true
+                uploadRunning = running
+                binding.reportCard.btnReupload.isEnabled = !running
                 if (running) {
                     binding.reportCard.tvUploadStatus.setText(R.string.report_uploading)
                 } else {
@@ -314,6 +334,8 @@ class MainActivity : AppCompatActivity() {
         binding.reportCard.btnSetup.setText(
             if (bound) R.string.report_setup_action else R.string.report_setup_start
         )
+        binding.reportCard.btnReupload.isVisible = bound && hasCallLogPermission()
+        binding.reportCard.btnReupload.isEnabled = !uploadRunning
 
         val base = if (prefs.reportEnabled) {
             val labels = slots.joinToString("、") { it.label }
