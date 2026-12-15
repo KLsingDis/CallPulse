@@ -33,6 +33,7 @@ import com.example.callcounter.ui.celebration.CelebrationOverlay
 import com.example.callcounter.ui.main.MainUiEvent
 import com.example.callcounter.ui.main.MainUiState
 import com.example.callcounter.ui.main.MainViewModel
+import com.example.callcounter.util.DeviceSettingsHelper
 import com.example.callcounter.util.NotificationHelper
 import com.example.callcounter.util.PrefsHelper
 import com.example.callcounter.work.ReportScheduler
@@ -436,10 +437,9 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.notification_rationale_title)
             .setMessage(R.string.notification_settings_message)
             .setPositiveButton(R.string.go_to_settings) { _, _ ->
-                startActivity(
-                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                )
+                if (!DeviceSettingsHelper.openNotificationSettings(this)) {
+                    Toast.makeText(this, R.string.setup_open_failed, Toast.LENGTH_SHORT).show()
+                }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()

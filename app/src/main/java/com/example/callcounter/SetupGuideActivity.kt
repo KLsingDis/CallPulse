@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -16,22 +17,38 @@ import com.example.callcounter.databinding.ActivitySetupGuideBinding
 import com.example.callcounter.domain.PhoneNumber
 import com.example.callcounter.domain.ReportSlots
 import com.example.callcounter.net.ReportClient
+import com.example.callcounter.util.DeviceSettingsHelper
 import com.example.callcounter.util.PrefsHelper
 import com.example.callcounter.work.ReportScheduler
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 安装/更新引导：只输入手机号绑定账号，检查必需权限；精确闹钟/自启动折叠为可选。
+ * 安装/更新向导：手机号绑定账号、必需权限，可选精确闹钟/自启动/后台运行/通知权限。
+ * 国内主流 ROM 的自启动/省电页由 DeviceSettingsHelper 按品牌适配并自动回退。
  */
 class SetupGuideActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySetupGuideBinding
     private lateinit var prefs: PrefsHelper
+    private var optionalInitialized = false
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        if (result[Manifest.permission.READ_CALL_LOG] != true &&
+            prefs.callLogPermissionAsked &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG)
+        ) {
+            showPermissionSettingsDialog()
+        }
+        updateUi()
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
     ) { updateUi() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,26 +63,40 @@ class SetupGuideActivity : AppCompatActivity() {
         binding.etPhone.setText(cachedPhone)
 
         binding.btnBind.setOnClickListener { bindPhone() }
-        binding.btnCallLog.setOnClickListener {
-            prefs.callLogPermissionAsked = true
-            permissionLauncher.launch(arrayOf(Manifest.permission.READ_CALL_LOG))
-        }
+        binding.btnCallLog.setOnClickListener { requestCallLogPermission() }
+        binding.btnNotification.setOnClickListener { requestOrOpenNotification() }
         binding.btnExactAlarm.setOnClickListener {
-            runCatching { startActivity(ReportScheduler.exactAlarmSettingsIntent(this)) }
+            if (!DeviceSettingsHelper.openExactAlarmSettings(this)) showOpenFailed()
         }
-        binding.btnBattery.setOnClickListener { openAppSettings() }
+        binding.btnAutostart.setOnClickListener {
+            if (!DeviceSettingsHelper.openAutostartSettings(this)) showOpenFailed()
+        }
+        binding.btnBattery.setOnClickListener {
+            if (!DeviceSettingsHelper.openBatterySettings(this)) showOpenFailed()
+        }
         binding.layoutOptionalHeader.setOnClickListener {
-            val expand = !binding.layoutOptional.isVisible
-            binding.layoutOptional.isVisible = expand
-            binding.tvOptionalToggle.setText(if (expand) R.string.setup_collapse else R.string.setup_expand)
+            setOptionalExpanded(!binding.layoutOptional.isVisible)
         }
         binding.btnFinish.setOnClickListener { finishSetup() }
+        binding.tvAutostartGuide.text = getString(DeviceSettingsHelper.autostartGuideRes())
         updateUi()
+        if (!optionalInitialized) {
+            optionalInitialized = true
+            val needsAttention = !ReportScheduler.isExactAlarmAllowed(this) ||
+                !DeviceSettingsHelper.isIgnoringBatteryOptimizations(this) ||
+                !DeviceSettingsHelper.areNotificationsEnabled(this)
+            setOptionalExpanded(needsAttention)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         if (::binding.isInitialized) updateUi()
+    }
+
+    private fun setOptionalExpanded(expand: Boolean) {
+        binding.layoutOptional.isVisible = expand
+        binding.tvOptionalToggle.setText(if (expand) R.string.setup_collapse else R.string.setup_expand)
     }
 
     private fun bindPhone() {
@@ -122,6 +153,8 @@ class SetupGuideActivity : AppCompatActivity() {
         val bound = prefs.boundPhone.isNotBlank()
         val callLog = hasCallLogPermission()
         val exactAlarm = ReportScheduler.isExactAlarmAllowed(this)
+        val notificationsEnabled = DeviceSettingsHelper.areNotificationsEnabled(this)
+        val batteryUnrestricted = DeviceSettingsHelper.isIgnoringBatteryOptimizations(this)
 
         binding.tvAccount.text = if (bound) {
             val name = prefs.boundDisplayName.ifBlank { prefs.boundUsername }
@@ -146,10 +179,31 @@ class SetupGuideActivity : AppCompatActivity() {
         )
         binding.btnCallLog.isVisible = !callLog
 
+        binding.tvNotificationStatus.text = getString(
+            if (notificationsEnabled) R.string.setup_notification_granted else R.string.setup_notification
+        )
+        binding.btnNotification.isVisible = !notificationsEnabled
+        binding.btnNotification.setText(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !DeviceSettingsHelper.hasNotificationRuntimePermission(this) &&
+                !prefs.notificationPermissionAsked
+            ) {
+                R.string.setup_grant
+            } else {
+                R.string.setup_open_settings
+            }
+        )
+
         binding.tvExactAlarmStatus.text = getString(
             if (exactAlarm) R.string.setup_exact_alarm_on else R.string.setup_exact_alarm
         )
         binding.btnExactAlarm.isVisible = !exactAlarm
+
+        binding.tvBatteryStatus.text = getString(
+            if (batteryUnrestricted) R.string.setup_battery_on else R.string.setup_battery
+        )
+        binding.btnBattery.isVisible = !batteryUnrestricted
+        binding.tvAutostartGuide.text = getString(DeviceSettingsHelper.autostartGuideRes())
 
         binding.tvSetupStatus.text = when {
             !bound -> getString(R.string.setup_status_bind_first)
@@ -162,10 +216,61 @@ class SetupGuideActivity : AppCompatActivity() {
         binding.btnFinish.isEnabled = bound && callLog
     }
 
+    private fun requestCallLogPermission() {
+        when {
+            prefs.callLogPermissionAsked &&
+                !shouldShowRequestPermissionRationale(Manifest.permission.READ_CALL_LOG) -> {
+                showPermissionSettingsDialog()
+            }
+            prefs.callLogPermissionAsked -> showPermissionRationaleDialog()
+            else -> {
+                prefs.callLogPermissionAsked = true
+                permissionLauncher.launch(arrayOf(Manifest.permission.READ_CALL_LOG))
+            }
+        }
+    }
+
+    private fun requestOrOpenNotification() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !DeviceSettingsHelper.hasNotificationRuntimePermission(this) &&
+            !prefs.notificationPermissionAsked
+        ) {
+            prefs.notificationPermissionAsked = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        if (!DeviceSettingsHelper.openNotificationSettings(this)) showOpenFailed()
+    }
+
     private fun maskPhone(phone: String): String =
         if (phone.length == 11) "${phone.take(3)}****${phone.takeLast(4)}" else phone
 
-    private fun openAppSettings() {
+    private fun showPermissionRationaleDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.permission_rationale_title)
+            .setMessage(R.string.permission_rationale_message)
+            .setPositiveButton(R.string.continue_label) { _, _ ->
+                prefs.callLogPermissionAsked = true
+                permissionLauncher.launch(arrayOf(Manifest.permission.READ_CALL_LOG))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showPermissionSettingsDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.permission_rationale_title)
+            .setMessage(R.string.permission_settings_message)
+            .setPositiveButton(R.string.go_to_settings) { _, _ -> openAppDetails() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showOpenFailed() {
+        Toast.makeText(this, R.string.setup_open_failed, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openAppDetails() {
         startActivity(
             Intent(
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

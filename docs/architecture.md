@@ -124,7 +124,9 @@ app/src/main/java/com/example/callcounter/
 | 权限 | 请求时机 | 拒绝后的处理 |
 | --- | --- | --- |
 | `READ_CALL_LOG` | 首次引导后、进入应用时 | 先弹说明二次请求；永久拒绝时跳转应用详情设置页 |
-| `POST_NOTIFICATIONS`（API 33+） | 通话记录权限授予后，仅请求一次 | 不阻塞统计；达到目标时弹「去设置」跳转通知设置 |
+| `POST_NOTIFICATIONS`（API 33+） | 通话记录权限授予后，仅请求一次；设置引导可选区可再次授权/去设置 | 不阻塞统计；达到目标时弹「去设置」跳转通知设置 |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | 设置引导可选区按需申请 | 未允许时提示并回退到电池优化列表/厂商省电页；不影响必需步骤 |
+| 国内 ROM 自启动/后台运行 | 设置引导按厂商显示路径并跳转（`DeviceSettingsHelper`） | 无法读取状态时明确提示需手动确认；页面不存在时回退应用详情 |
 
 - 是否请求过记录在 `SettingsStore.callLogPermissionAsked` / `notificationPermissionAsked`，避免每次启动重复弹窗。
 - 通知发送失败（系统级关闭）时 `NotificationHelper.sendTargetReachedNotification` 返回 `false`，由 Activity 引导用户。

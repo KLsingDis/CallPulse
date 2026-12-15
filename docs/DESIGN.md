@@ -211,6 +211,7 @@
 - **主页面**：单页聚焦「今日外呼累计」+ 呼入/合计 + 每日目标进度/编辑 + 今日自动上报状态卡（3 节点时间轴）；删除刷新大按钮、设置卡、底部占位导航和旧工具栏菜单。
 - **每日目标与达成反馈**：Hero 卡内保留「目标: x / y」进度条与编辑入口（点铅笔弹窗修改，进度即时更新）；首次达标触发系统通知 + 应用内「目标达成！」礼花庆祝浮层（弹入/礼花 ≤3s/4s 自动退出；系统移除动画或省电模式只显示静态卡片）。
 - **二级本机统计**：`LocalStatsActivity` 承载周/月汇总与按天明细，不参与后台上报。
-- **设置引导**：手机号绑定 → 必需权限（通话记录）→ 可选折叠区「提高准时率」（精确闹钟/自启动省电）；通知权限在授予通话记录后按系统流程请求一次，拒绝不阻塞统计。
+- **设置引导**：手机号绑定 → 必需权限（通话记录）→ 可选折叠区「提高准时率」（通知权限/精确闹钟/自启动/后台运行，未开启时自动展开）；国内 ROM 按品牌（小米/红米、华为、荣耀、OPPO/一加/realme、vivo/iQOO、魅族、三星）显示专属设置路径并适配跳转，失败回退应用详情；电池优化支持系统忽略优化请求。
+- 关键 id 补充：`tvNotificationStatus`、`btnNotification`、`tvExactAlarmStatus`、`btnExactAlarm`、`tvBatteryStatus`、`btnBattery`、`tvAutostartStatus`、`btnAutostart`、`tvAutostartGuide`。
 - **固定规则**：短号 <7 位过滤、5 分钟去重、工作时段 09:30–18:30 不再暴露为用户设置。
 - 关键 id：`toolbar`、`scrollView`、`tvOutgoingCount`、`tvIncomingCount`、`tvTotalCount`、`progressTarget`、`tvTargetInfo`、`btnEditTarget`、`tvStatus`、`reportCard`、`slotTimeline`、`tvReportAccount`、`tvUploadStatus`、`btnSetup`、`btnLocalStats`、`localModeGroup`、`localDetailRows`、`btnFinish`、`etPhone`、`btnBind`、`btnCallLog`。
