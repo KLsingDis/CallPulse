@@ -6,7 +6,7 @@
 
 - 谁在用：门店一线人员按天看自己的外呼量；主管/总部通过配单 SaaS「运营概览 → 今日数据」或飞书月度文档看汇总。
 - 交付形态：用户只输入工作手机号绑定系统账号，不再配置服务器/令牌/时隙；`SAAS_BASE_URL` 与 `SAAS_API_KEY` 通过构建期环境变量注入 BuildConfig，APK 不内置密钥。
-- 当前状态：版本 `1.5.0`、`versionCode=8`（以根目录 `gradle.properties` 为准）；已实现手机号绑定、每日 11:00/15:00/18:00 仅今日上传、WorkManager 主引擎 + 精确闹钟加速 + 安装/更新引导；旧版飞书模式保留兼容。
+- 当前状态：版本 `1.6.0`、`versionCode=9`（以根目录 `gradle.properties` 为准）；已实现手机号绑定、每日 11:00/15:00/18:00 仅今日上传、WorkManager 主引擎 + 精确闹钟加速 + 安装/更新引导；主页面 M3E 风格化、周/月本机统计改为二级入口；旧版飞书模式保留兼容。
 - 本期不做：桌面 Widget、CSV/Excel 导出、自定义黑名单、权限与旋转的 instrumented UI 测试（见 `docs/prd.md` 第 5 节）。
 - 需求与范围见 `docs/prd.md`，实现细节见 `docs/spec.md`，架构规则见 `docs/architecture.md`。
 
@@ -40,7 +40,8 @@
 
 ```
 app/src/main/java/com/example/callcounter/
-├── CallPulseApp.kt / MainActivity.kt   # Application + 视图层（渲染/权限/通知/更新检查）
+├── CallPulseApp.kt / MainActivity.kt   # Application + 今日外呼/上报状态主页面
+├── LocalStatsActivity.kt               # 二级本机统计（周/月 + 按天明细）
 ├── SetupGuideActivity.kt               # 安装/更新引导：手机号绑定 + 权限检查
 ├── di/AppContainer.kt                  # 手写依赖容器
 ├── domain/                             # 纯逻辑：CallLogRules、CallLogProcessor、StatsPeriods、ReportSlots、ReportConfig、SetupGuidePolicy、TodayOnlyPolicy

@@ -4,9 +4,6 @@
     <!-- 读取通话记录 -->
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
 
-    <!-- 目标次数提醒（Android 13+） -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
     <!-- 每日定时自动上报 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -34,6 +31,10 @@
 
         <activity
             android:name=".SetupGuideActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".LocalStatsActivity"
             android:exported="false" />
 
         <receiver

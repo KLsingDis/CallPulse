@@ -56,7 +56,7 @@
     <string name="onboarding_start">Get Started</string>
     <string name="onboarding_later">Later</string>
     <string name="close">Close</string>
-    <string name="report_title">Feishu Upload</string>
+    <string name="report_title">Daily auto upload</string>
     <string name="report_enabled">Automatic upload</string>
     <string name="report_use_bot">Send through a Feishu group bot (no server URL in the app)</string>
     <string name="report_person_hint">Account (Work Phone)</string>
@@ -89,7 +89,7 @@
     <string name="report_only_work_hours">Count calls inside the work window only</string>
     <string name="report_window_hint">Slots must fall inside the work window; out-of-window slots will not trigger.</string>
     <string name="report_slot_invalid">Invalid upload slot format; use e.g. 11:00,15:00,18:00</string>
-    <string name="report_status_unbound">Phone not bound; tap to complete setup</string>
+    <string name="report_status_unbound">Phone not bound; tap to set up</string>
     <string name="report_account_bound">Bound: %1$s · %2$s · %3$s</string>
     <string name="report_account_bound_short">Bound: %1$s · %2$s</string>
     <string name="report_setup_action">Reset</string>
@@ -124,4 +124,21 @@
     <string name="setup_update_title">Setup check</string>
     <string name="setup_update_summary_message">Bound: %1$s\nUpload slots: %2$s\nAutomatic upload is running normally.</string>
     <string name="setup_open_guide">Open setup check</string>
+    <string name="today_outgoing_title">Today\'s outgoing</string>
+    <string name="outgoing_unit">outgoing</string>
+    <string name="total_today">Today total</string>
+    <string name="rule_note">Today\'s data only · Fixed rules: filter numbers under 7 digits, 5-min dedup</string>
+    <string name="slot_done">Uploaded</string>
+    <string name="slot_pending">Pending</string>
+    <string name="slot_late">Missed</string>
+    <string name="local_stats">Local stats</string>
+    <string name="local_stats_entry">Local stats (week/month)</string>
+    <string name="local_detail_title">Daily breakdown</string>
+    <string name="incoming_value">Incoming %1$d</string>
+    <string name="outgoing_value">Outgoing %1$d</string>
+    <string name="setup_step_bind">1  Bind work phone</string>
+    <string name="setup_step_required">2  Required permission</string>
+    <string name="setup_optional_title">Improve timing (optional)</string>
+    <string name="setup_expand">Expand</string>
+    <string name="setup_collapse">Collapse</string>
 </resources>

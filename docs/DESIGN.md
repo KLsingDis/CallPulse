@@ -202,3 +202,14 @@
 
 - `archive/team-upload-docs/04-UI重绘规范.md` 中基于蓝色 `#1565C0` 的控制台配色已被本规范的青绿/珊瑚方案取代；其「信息顺序、行式设置、日志面板、状态可见」等结构原则仍可参考。
 - 原型目录 `archive/redesign/.stitch/designs/` 中的 HTML 仅为历史视觉预览，最终以本规范 + Android 资源为准。
+
+## 10. M3E 视觉升级（1.6.0）
+
+采用 Material 3 Expressive 视觉语言（保持现有 Material 1.11 工具链，不升级 AGP/compileSdk）：
+
+- **形状**：Hero 卡 28dp 大圆角，普通卡片 24dp，按钮全圆角胶囊（28dp），状态/节点使用 tonal 色块。
+- **主页面**：单页聚焦「今日外呼累计」+ 呼入/合计 + 今日自动上报状态卡（3 节点时间轴）；删除目标进度、刷新大按钮、设置卡、底部占位导航和旧工具栏菜单。
+- **二级本机统计**：`LocalStatsActivity` 承载周/月汇总与按天明细，不参与后台上报。
+- **设置引导**：手机号绑定 → 必需权限（通话记录）→ 可选折叠区「提高准时率」（精确闹钟/自启动省电）；不再请求通知权限。
+- **固定规则**：短号 <7 位过滤、5 分钟去重、工作时段 09:30–18:30 不再暴露为用户设置。
+- 关键 id：`toolbar`、`scrollView`、`tvOutgoingCount`、`tvIncomingCount`、`tvTotalCount`、`tvStatus`、`reportCard`、`slotTimeline`、`tvReportAccount`、`tvUploadStatus`、`btnSetup`、`btnLocalStats`、`localModeGroup`、`localDetailRows`、`btnFinish`、`etPhone`、`btnBind`、`btnCallLog`。

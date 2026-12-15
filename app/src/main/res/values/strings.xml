@@ -54,7 +54,7 @@
     <string name="onboarding_start">开始使用</string>
     <string name="onboarding_later">稍后设置</string>
     <string name="close">关闭</string>
-    <string name="report_title">自动上报到飞书</string>
+    <string name="report_title">今日自动上报</string>
     <string name="report_enabled">自动上报</string>
     <string name="report_use_bot">通过飞书群机器人发送（App 无需服务器地址）</string>
     <string name="report_person_hint">系统账号（工作手机号）</string>
@@ -87,7 +87,7 @@
     <string name="report_only_work_hours">只统计工作时段内的通话</string>
     <string name="report_window_hint">节点需落在工作时段内；不在范围内的节点不会触发。</string>
     <string name="report_slot_invalid">上报节点格式不对，请按 11:00,15:00,18:00 填写</string>
-    <string name="report_status_unbound">未绑定手机号，点击右侧完成设置</string>
+    <string name="report_status_unbound">未绑定手机号，点击设置</string>
     <string name="report_account_bound">已绑定：%1$s · %2$s · %3$s</string>
     <string name="report_account_bound_short">已绑定：%1$s · %2$s</string>
     <string name="report_setup_action">重新设置</string>
@@ -122,4 +122,21 @@
     <string name="setup_update_title">设置检查</string>
     <string name="setup_update_summary_message">已绑定：%1$s\n上报节点：%2$s\n自动上报正常运行中。</string>
     <string name="setup_open_guide">打开设置检查</string>
+    <string name="today_outgoing_title">今日外呼累计</string>
+    <string name="outgoing_unit">次外呼</string>
+    <string name="total_today">今日合计</string>
+    <string name="rule_note">仅上传今日数据 · 固定统计规则：过滤少于 7 位短号、5 分钟内同号去重</string>
+    <string name="slot_done">已上传</string>
+    <string name="slot_pending">待上报</string>
+    <string name="slot_late">待补报</string>
+    <string name="local_stats">本机统计</string>
+    <string name="local_stats_entry">本机统计（周/月）</string>
+    <string name="local_detail_title">按天明细</string>
+    <string name="incoming_value">呼入 %1$d</string>
+    <string name="outgoing_value">外呼 %1$d</string>
+    <string name="setup_step_bind">1  绑定工作手机号</string>
+    <string name="setup_step_required">2  必需权限</string>
+    <string name="setup_optional_title">提高准时率（可选）</string>
+    <string name="setup_expand">展开</string>
+    <string name="setup_collapse">收起</string>
 </resources>

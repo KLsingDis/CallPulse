@@ -7,5 +7,5 @@
         android:centerColor="@color/primary_container"
         android:endColor="@color/hero_gradient_end"
         android:type="linear" />
-    <corners android:radius="24dp" />
+    <corners android:radius="28dp" />
 </shape>

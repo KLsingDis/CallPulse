@@ -6,12 +6,10 @@ CallPulse 是一款轻量的 Android 通话统计应用，支持日、周、月�
 
 ## Features
 
-- Daily, weekly, and monthly call summaries
-- Daily breakdown for the current week and month
-- Incoming and outgoing call counts
-- Configurable duplicate suppression window
-- Optional short-number filtering
-- Daily call target with notification reminder
+- Today's outgoing/incoming call summary on the main screen
+- Secondary local stats page with weekly/monthly summaries and daily breakdown
+- Fixed statistics rules: filter numbers under 7 digits, 5-minute duplicate suppression
+- Material 3 Expressive-inspired visual style (tonal cards, pill buttons, slot timeline)
 - Light and dark theme support
 - English and Chinese UI with automatic system-language selection
 - First-launch / app-update setup guide: enter only a work phone number to bind the SaaS account
@@ -108,8 +106,8 @@ Manual device checks are listed in [docs/manual-test-checklist.md](docs/manual-t
 Application versions are managed in the root `gradle.properties` file:
 
 ```properties
-app.versionCode=8
-app.versionName=1.5.0
+app.versionCode=9
+app.versionName=1.6.0
 ```
 
 Increment `app.versionCode` for every release and update `app.versionName` at the same time.
@@ -197,9 +195,9 @@ The legacy Feishu companion server and group-bot instructions are documented in 
 - A week starts on Monday.
 - A month starts on the first day of the month.
 - Only incoming and outgoing calls are counted.
-- When enabled, numbers with fewer than seven digits are excluded.
-- Duplicate suppression uses the configured time window per call type and number.
-- Weekly and monthly details include dates with zero calls.
+- Numbers with fewer than seven digits are excluded.
+- Duplicate suppression uses a fixed 5-minute window per call type and number.
+- Weekly and monthly details include dates with zero calls and are shown in the secondary Local Stats page.
 - The default Chinese app name is `今日通话统计`; English system locales display `CallPulse`.
 
 ## Project Layout
@@ -209,7 +207,8 @@ The app follows a small MVVM layering; see [docs/architecture.md](docs/architect
 ```text
 app/src/main/java/com/example/callcounter/
 ├── CallPulseApp.kt               # Application + dependency container
-├── MainActivity.kt               # view layer: render state, permissions, notifications
+├── MainActivity.kt               # today view + upload status + slot timeline
+├── LocalStatsActivity.kt         # secondary local weekly/monthly stats page
 ├── SetupGuideActivity.kt         # install/update guide: phone binding + permissions
 ├── di/AppContainer.kt
 ├── domain/                       # pure rules, no Android dependencies
