@@ -71,14 +71,17 @@ class GiteeClient:
 
     def _request(self, method: str, url: str, **kwargs):
         last = None
+        extra_headers = kwargs.pop("headers", {})
+        timeout = kwargs.pop("timeout", 60)
+        merged_headers = {**self.headers, **extra_headers}
         for attempt in range(1, self.retries + 1):
             try:
                 if self.session is not None:
                     response = self.session.request(
                         method,
                         url,
-                        headers=self.headers,
-                        timeout=kwargs.pop("timeout", 60),
+                        headers=merged_headers,
+                        timeout=timeout,
                         **kwargs,
                     )
                     if response.status_code >= 400:
@@ -89,9 +92,9 @@ class GiteeClient:
                     url,
                     data=data,
                     method=method,
-                    headers={**self.headers, **kwargs.get("headers", {})},
+                    headers=merged_headers,
                 )
-                with urllib.request.urlopen(request_obj, timeout=60) as response:  # noqa: S310
+                with urllib.request.urlopen(request_obj, timeout=timeout) as response:  # noqa: S310
                     return response
             except Exception as exc:  # noqa: BLE001
                 last = exc
