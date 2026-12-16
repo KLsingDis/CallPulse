@@ -57,7 +57,7 @@
     <string name="zero">0</string>
     <string name="user_guide">User Guide</string>
     <string name="onboarding_title">Welcome to CallPulse</string>
-    <string name="onboarding_message">1. Grant call log permission so the app can read statistics.\n\n2. Use Day view to see today\'s calls and set a daily target.\n\n3. Use Week and Month views for period summaries and daily details.\n\n4. The deduplication window prevents repeated records for the same number within a short period.\n\n5. When enabled, short numbers with fewer than 7 digits are excluded.\n\n6. Optional Feishu upload is off by default. When enabled, only the name, date, and outgoing call count are sent to your server.</string>
+    <string name="onboarding_message">1. Grant call log permission so the app can read statistics.\n\n2. Use Day view to see today\'s calls and set a daily target.\n\n3. Use Week and Month views for period summaries and daily details.\n\n4. The deduplication window prevents repeated records for the same number within a short period.\n\n5. When enabled, short numbers with fewer than 7 digits are excluded.\n\n6. After binding a work phone number, the app uploads today\'s aggregate call counts, the work phone number, device identifier, and app version at the configured slots; call numbers and call details are never uploaded.</string>
     <string name="onboarding_start">Get Started</string>
     <string name="onboarding_later">Later</string>
     <string name="close">Close</string>
@@ -158,4 +158,7 @@
     <string name="setup_optional_title">Improve timing (optional)</string>
     <string name="setup_expand">Expand</string>
     <string name="setup_collapse">Collapse</string>
+    <string name="report_status_read_failed">Failed to read call log; this slot was not uploaded. Check permission and retry.</string>
+    <string name="report_status_config_refreshed">Upload config refreshed; will retry with the new slots.</string>
+    <string name="report_status_last_with_code">Last upload: %1$s (%2$s)</string>
 </resources>

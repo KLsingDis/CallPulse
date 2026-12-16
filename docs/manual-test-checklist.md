@@ -78,3 +78,14 @@
 | 日期 | 机型 / 系统 | 验证人 | 结果 | 备注 |
 | --- | --- | --- | --- | --- |
 |  |  |  |  |  |
+
+## 6. 发布前签核（每次 Release 必填）
+
+| 项目 | 验证人 / 日期 | 结果 |
+| --- | --- | --- |
+| `testDebugUnitTest` / `ktlintCheck` / `lintDebug` 通过 |  |  |
+| `server/` 单测通过（如改动旧版服务端） |  |  |
+| `security_scan.py --manifest --apk` 通过并生成 SBOM |  |  |
+| 真实门店工作机 Android 8/13/14 与小米/OPPO/vivo 覆盖安装/升级验证 |  |  |
+| 绑定/三节点上报/弱网失败/重新上报/换绑流程验证 |  |  |
+| Gitee Release 附件名称、SHA-256 与发布说明一致 |  |  |

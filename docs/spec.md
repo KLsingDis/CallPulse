@@ -1,7 +1,7 @@
 # Spec · CallPulse × 配单 SaaS 联动上报
 
 > 对应 PRD：`docs/prd.md`
-> 状态：已实施（App 版本 1.5.0 / versionCode 8）
+> 状态：初始实施于 App 1.5.0 / versionCode 8；当前版本以根目录 `gradle.properties` 为准（1.9.0 / 13）
 
 ## 1. 系统拓扑
 

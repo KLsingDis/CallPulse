@@ -106,8 +106,8 @@ Manual device checks are listed in [docs/manual-test-checklist.md](docs/manual-t
 Application versions are managed in the root `gradle.properties` file:
 
 ```properties
-app.versionCode=12
-app.versionName=1.8.1
+app.versionCode=13
+app.versionName=1.9.0
 ```
 
 Increment `app.versionCode` for every release and update `app.versionName` at the same time.
@@ -162,7 +162,7 @@ $env:RELEASE_KEY_ALIAS = "your-key-alias"
 $env:RELEASE_KEY_PASSWORD = "your-key-password"
 $env:SAAS_BASE_URL = "https://your-saas.example.com"
 $env:SAAS_API_KEY = "pk_..."
-.\scripts\release.ps1 -VersionName 1.5.0 -VersionCode 8 -ReleaseNotes "Phone-only binding and today-only 3-slot upload"
+.\scripts\release.ps1 -VersionName 1.9.0 -VersionCode 13 -ReleaseNotes "Security hardening and reliability fixes"
 ```
 
 Use `-SkipGitee -SkipPush` for a local release-build test. The script refuses to run with uncommitted changes or an existing version tag.

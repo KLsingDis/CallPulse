@@ -106,6 +106,9 @@ if (-not $SkipGitee) {
     $script:giteeToken = Require-Environment "GITEE_TOKEN"
 }
 
+& $gradle ":app:testDebugUnitTest" ":app:ktlintCheck" ":app:lintDebug" "--no-daemon"
+if ($LASTEXITCODE -ne 0) { throw "Pre-release tests/lint failed." }
+
 & $gradle ":app:assembleRelease" "--no-daemon"
 if ($LASTEXITCODE -ne 0) { throw "Release build failed." }
 
@@ -140,41 +143,12 @@ if (-not $SkipPush) {
 }
 
 if (-not $SkipGitee) {
-    $releaseUri = "https://gitee.com/api/v5/repos/klsing/call-pulse/releases"
-    $release = Invoke-GiteeApi "Post" $releaseUri @{
-        tag_name = $tag
-        name = "CallPulse $VersionName"
-        body = $notes
-        prerelease = $false
-        target_commitish = "master"
-    }
-
-    $uploadUri = "https://gitee.com/api/v5/repos/klsing/call-pulse/releases/$($release.id)/attach_files"
-    # 手工构造 multipart：HttpClient 的 MultipartFormDataContent 会把中文 filename 编成 RFC2047，
-    # Gitee 会原样保留成乱码附件名；这里直接写 UTF-8 字节，Gitee 才会解码为正常中文文件名。
-    $boundary = "----CallPulse" + [Guid]::NewGuid().ToString("N")
-    $headText = "--$boundary`r`nContent-Disposition: form-data; name=`"file`"; filename=`"$publishedName`"`r`nContent-Type: application/vnd.android.package-archive`r`n`r`n"
-    $tailText = "`r`n--$boundary--`r`n"
-    $headBytes = [Text.Encoding]::UTF8.GetBytes($headText)
-    $tailBytes = [Text.Encoding]::UTF8.GetBytes($tailText)
-    $fileBytes = [IO.File]::ReadAllBytes($apk)
-    $body = New-Object byte[] ($headBytes.Length + $fileBytes.Length + $tailBytes.Length)
-    [Array]::Copy($headBytes, 0, $body, 0, $headBytes.Length)
-    [Array]::Copy($fileBytes, 0, $body, $headBytes.Length, $fileBytes.Length)
-    [Array]::Copy($tailBytes, 0, $body, $headBytes.Length + $fileBytes.Length, $tailBytes.Length)
-
-    $client = [Net.Http.HttpClient]::new()
-    $client.DefaultRequestHeaders.Authorization = [Net.Http.Headers.AuthenticationHeaderValue]::new("token", $script:giteeToken)
-    $content = [Net.Http.ByteArrayContent]::new($body)
-    $content.Headers.ContentType = [Net.Http.Headers.MediaTypeHeaderValue]::Parse("multipart/form-data; boundary=$boundary")
-    try {
-        $response = $client.PostAsync($uploadUri, $content).GetAwaiter().GetResult()
-        if (-not $response.IsSuccessStatusCode) {
-            throw "Gitee APK upload failed: $($response.StatusCode) $($response.Content.ReadAsStringAsync().GetAwaiter().GetResult())"
-        }
-    } finally {
-        $content.Dispose()
-        $client.Dispose()
+    $publishScript = Join-Path $repoRoot "scripts/publish_gitee_release.py"
+    $notesFile = Join-Path $repoRoot "app/build/reports/release-notes-$tag.txt"
+    Set-Content -LiteralPath $notesFile -Value $notes -Encoding UTF8
+    & $python $publishScript --repo klsing/call-pulse --tag $tag --version $VersionName --apk $apk --asset-name $publishedName --notes-file $notesFile
+    if ($LASTEXITCODE -ne 0) {
+        throw "Gitee Release publish failed. Source/tag already pushed; rerun scripts/publish_gitee_release.py to finish without recreating tag."
     }
 }
 

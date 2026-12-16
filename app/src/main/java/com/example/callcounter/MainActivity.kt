@@ -348,10 +348,16 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.report_status_disabled)
         }
         val last = prefs.lastReportStatus
+        val code = prefs.lastReportCode
         binding.reportCard.tvUploadStatus.text = if (last.isBlank()) {
             base
         } else {
-            base + "\n" + getString(R.string.report_status_last, last)
+            val statusLine = if (code.isNotBlank() && code != "OK") {
+                getString(R.string.report_status_last_with_code, last, code)
+            } else {
+                getString(R.string.report_status_last, last)
+            }
+            base + "\n" + statusLine
         }
     }
 

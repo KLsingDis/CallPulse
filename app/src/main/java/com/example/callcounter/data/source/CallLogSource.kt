@@ -20,7 +20,7 @@ class ContentResolverCallLogSource(private val context: Context) : CallLogSource
     @RequiresPermission(Manifest.permission.READ_CALL_LOG)
     override fun loadSince(startMillis: Long): List<CallLogItem> {
         val result = mutableListOf<CallLogItem>()
-        val cursor: Cursor? = context.contentResolver.query(
+        val cursor: Cursor = context.contentResolver.query(
             CallLog.Calls.CONTENT_URI,
             arrayOf(
                 CallLog.Calls.NUMBER,
@@ -31,9 +31,9 @@ class ContentResolverCallLogSource(private val context: Context) : CallLogSource
             "${CallLog.Calls.DATE} >= ?",
             arrayOf(startMillis.toString()),
             "${CallLog.Calls.DATE} ASC"
-        )
+        ) ?: throw IllegalStateException("Call log provider returned no cursor")
 
-        cursor?.use {
+        cursor.use {
             val numberIndex = it.getColumnIndex(CallLog.Calls.NUMBER)
             val typeIndex = it.getColumnIndex(CallLog.Calls.TYPE)
             val dateIndex = it.getColumnIndex(CallLog.Calls.DATE)

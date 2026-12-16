@@ -39,6 +39,9 @@ data class ReportPayload(
         }
     }
 
+    /** 本地队列持久化前移除身份字段（手机号由 Keystore 加密的 boundPhone 单独提供）。 */
+    fun withoutPerson(): ReportPayload = copy(person = "")
+
     fun toJsonString(): String = toJson().toString()
 
     companion object {

@@ -26,6 +26,9 @@ class PrefsHelper(context: Context) {
         private const val KEY_SERVER_URL = "report_server_url"
         private const val KEY_REPORT_TOKEN_LEGACY = "report_token"
         private const val KEY_REPORT_TOKEN_ENC = "report_token_enc"
+        private const val KEY_DEVICE_TOKEN_ENC = "device_token_enc"
+        private const val KEY_LAST_CONFIG_REFRESH_DATE = "last_config_refresh_date"
+        private const val KEY_LAST_REPORT_CODE = "last_report_code"
         private const val KEY_BOT_WEBHOOK_LEGACY = "report_bot_webhook_url"
         private const val KEY_BOT_WEBHOOK_ENC = "report_bot_webhook_url_enc"
         private const val KEY_LAST_REPORT_STATUS = "last_report_status"
@@ -110,6 +113,19 @@ class PrefsHelper(context: Context) {
     var botWebhookUrl: String
         get() = getSecret(KEY_BOT_WEBHOOK_ENC, KEY_BOT_WEBHOOK_LEGACY, "")
         set(value) = setSecret(KEY_BOT_WEBHOOK_ENC, KEY_BOT_WEBHOOK_LEGACY, value)
+
+    /** 设备级凭证（SaaS 未来下发；优先于共享应用 key 使用）。 */
+    var deviceToken: String
+        get() = getSecret(KEY_DEVICE_TOKEN_ENC, "", "")
+        set(value) = setSecret(KEY_DEVICE_TOKEN_ENC, "", value)
+
+    var lastConfigRefreshDate: String
+        get() = prefs.getString(KEY_LAST_CONFIG_REFRESH_DATE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_CONFIG_REFRESH_DATE, value).apply()
+
+    var lastReportCode: String
+        get() = prefs.getString(KEY_LAST_REPORT_CODE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_REPORT_CODE, value).apply()
 
     private fun getSecret(encKey: String, legacyKey: String, default: String): String {
         val stored = prefs.getString(encKey, null)
@@ -201,6 +217,33 @@ class PrefsHelper(context: Context) {
             .apply()
     }
 
+    /** 应用绑定接口返回的节点/工作时段配置。 */
+    fun applyUploadConfig(
+        slots: List<String>,
+        workStart: String,
+        workEnd: String,
+        onlyWorkHours: Boolean
+    ) {
+        val parsed = ReportSlots.parse(slots.joinToString(","))
+            .ifEmpty { ReportSlots.parse(ReportSlots.DEFAULT_SLOTS) }
+        reportTimes = ReportSlots.serialize(parsed)
+        this.workStart = ReportSlots.parseOne(workStart)?.label ?: ReportSlots.DEFAULT_START
+        this.workEnd = ReportSlots.parseOne(workEnd)?.label ?: ReportSlots.DEFAULT_END
+        this.onlyWorkHours = onlyWorkHours
+    }
+
+    /** 重新绑定账号时清空旧账号当日上报进度与待发队列。 */
+    fun resetUploadStateAfterBind() {
+        val edits = prefs.edit()
+            .remove(KEY_PENDING_REPORTS)
+            .remove(KEY_LAST_REPORT_STATUS)
+            .remove(KEY_LAST_REPORT_CODE)
+        prefs.all.keys
+            .filter { it.startsWith(KEY_SLOT_SUCCESS_PREFIX) }
+            .forEach { edits.remove(it) }
+        edits.apply()
+    }
+
     fun markSlotSuccess(slot: String, date: String) {
         prefs.edit().putString(KEY_SLOT_SUCCESS_PREFIX + slot, date).apply()
     }
@@ -242,7 +285,7 @@ class PrefsHelper(context: Context) {
             if (parsed == null || parsed.date != payload.date || sameSlot(parsed, payload)) continue
             kept.put(item)
         }
-        kept.put(payload.toJsonString())
+        kept.put(payload.withoutPerson().toJsonString())
         prefs.edit().putString(KEY_PENDING_REPORTS, kept.toString()).apply()
     }
 

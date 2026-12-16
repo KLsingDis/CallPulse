@@ -55,7 +55,7 @@
     <string name="zero">0</string>
     <string name="user_guide">使用指南</string>
     <string name="onboarding_title">欢迎使用今日通话统计</string>
-    <string name="onboarding_message">1. 授予通话记录权限，应用才能读取统计数据。\n\n2. 日视图查看今天的总通话，并设置每日目标。\n\n3. 周视图和月视图查看周期汇总及按天明细。\n\n4. 去重时间用于避免短时间内同一号码的重复记录。\n\n5. 开启过滤短号后，少于 7 位的号码不会计入统计。\n\n6. 可选开启“自动上报到飞书”：默认关闭；开启后只把姓名、日期和去电数量发送到你配置的服务器。</string>
+    <string name="onboarding_message">1. 授予通话记录权限，应用才能读取统计数据。\n\n2. 日视图查看今天通话并设置每日目标。\n\n3. 周/月视图查看周期汇总及按天明细。\n\n4. 去重时间用于避免短时间同号码重复记录。\n\n5. 开启短号过滤后，少于 7 位的号码不计入统计。\n\n6. 绑定工作手机号后，应用按后台配置的上报节点自动上传今日累计通话数、手机号、设备标识与应用版本；不上传通话号码和通话明细。</string>
     <string name="onboarding_start">开始使用</string>
     <string name="onboarding_later">稍后设置</string>
     <string name="close">关闭</string>
@@ -156,4 +156,7 @@
     <string name="setup_optional_title">提高准时率（可选）</string>
     <string name="setup_expand">展开</string>
     <string name="setup_collapse">收起</string>
+    <string name="report_status_read_failed">读取通话记录失败，本节点未上报，请检查权限后重试</string>
+    <string name="report_status_config_refreshed">上报配置已更新，将按新节点重新上报</string>
+    <string name="report_status_last_with_code">上次上报：%1$s（%2$s）</string>
 </resources>

@@ -23,7 +23,9 @@ data class BindResult(
     val slots: List<String> = emptyList(),
     val workStart: String = "",
     val workEnd: String = "",
-    val onlyWorkHours: Boolean = true
+    val onlyWorkHours: Boolean = true,
+    /** SaaS 下发设备级凭证后返回；旧服务端为空时回退应用 key 兼容。 */
+    val deviceToken: String = ""
 )
 
 object ReportClient {
@@ -52,10 +54,12 @@ object ReportClient {
         phone: String,
         payload: ReportPayload,
         baseUrl: String = BuildConfig.SAAS_BASE_URL,
-        apiKey: String = BuildConfig.SAAS_API_KEY
+        apiKey: String = BuildConfig.SAAS_API_KEY,
+        deviceToken: String = ""
     ): SendResult {
         val base = normalizeBase(baseUrl)
-        if (base.isEmpty() || apiKey.isBlank()) {
+        val bearer = deviceToken.trim().ifEmpty { apiKey }
+        if (base.isEmpty() || bearer.isBlank()) {
             return SendResult(false, "服务配置异常，请联系管理员", "CONFIG_MISSING")
         }
         val body = JSONObject().apply {
@@ -70,7 +74,7 @@ object ReportClient {
             if (payload.windowStart.isNotEmpty()) put("window_start", payload.windowStart)
             if (payload.windowEnd.isNotEmpty()) put("window_end", payload.windowEnd)
         }
-        val response = postRaw("$base/api/v1/callpulse/reports", body, apiKey)
+        val response = postRaw("$base/api/v1/callpulse/reports", body, bearer)
         return parseTodayResponse(response.code, response.body, response.error)
     }
 
@@ -172,7 +176,8 @@ object ReportClient {
             slots = slots,
             workStart = config.optString("work_start"),
             workEnd = config.optString("work_end"),
-            onlyWorkHours = config.optBoolean("only_work_hours", true)
+            onlyWorkHours = config.optBoolean("only_work_hours", true),
+            deviceToken = json.optString("device_token")
         )
     }
 

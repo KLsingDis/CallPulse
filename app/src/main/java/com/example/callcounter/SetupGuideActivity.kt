@@ -15,7 +15,6 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.example.callcounter.databinding.ActivitySetupGuideBinding
 import com.example.callcounter.domain.PhoneNumber
-import com.example.callcounter.domain.ReportSlots
 import com.example.callcounter.net.ReportClient
 import com.example.callcounter.util.DeviceSettingsHelper
 import com.example.callcounter.util.PrefsHelper
@@ -118,16 +117,24 @@ class SetupGuideActivity : AppCompatActivity() {
                 }
                 return@launch
             }
+            prefs.resetUploadStateAfterBind()
+            if (prefs.reportEnabled) {
+                prefs.reportEnabled = false
+                ReportScheduler.cancel(this@SetupGuideActivity)
+            }
             prefs.boundPhone = phone
             prefs.boundUsername = result.username.ifBlank { phone }
             prefs.boundDisplayName = result.displayName.ifBlank { result.username }
             prefs.boundStoreName = result.storeName
-            val slots = ReportSlots.parse(result.slots.joinToString(","))
-                .ifEmpty { ReportSlots.parse(ReportSlots.DEFAULT_SLOTS) }
-            prefs.reportTimes = ReportSlots.serialize(slots)
-            prefs.workStart = result.workStart.ifBlank { ReportSlots.DEFAULT_START }
-            prefs.workEnd = result.workEnd.ifBlank { ReportSlots.DEFAULT_END }
-            prefs.onlyWorkHours = result.onlyWorkHours
+            prefs.deviceToken = result.deviceToken
+            prefs.applyUploadConfig(
+                slots = result.slots,
+                workStart = result.workStart,
+                workEnd = result.workEnd,
+                onlyWorkHours = result.onlyWorkHours
+            )
+            prefs.lastConfigRefreshDate =
+                java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
             binding.tvSetupStatus.setText(R.string.setup_bind_success)
             updateUi()
         }

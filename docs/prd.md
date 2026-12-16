@@ -1,6 +1,6 @@
 # PRD · CallPulse × 配单 SaaS 联动上报
 
-> 状态：已实施（App 版本 1.5.0 / versionCode 8）
+> 状态：初始实施于 App 1.5.0 / versionCode 8；当前版本以根目录 `gradle.properties` 为准（1.9.0 / 13）
 > 日期：2026-12-15
 > 联动项目：`E:\代码块\call-pulse` + `E:\代码块\阿姨匹配\aunties-ordering-saas-wt-license`
 > 目标：让门店人员安装/更新 App 后只填一次手机号，每天自动把「今日通话量」写入配单 SaaS 的「运营概览 → 今日数据」。
