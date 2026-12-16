@@ -100,15 +100,20 @@ class SetupGuideActivity : AppCompatActivity() {
 
     private fun bindPhone() {
         val phone = PhoneNumber.normalize(binding.etPhone.text?.toString().orEmpty())
+        val password = binding.etPassword.text?.toString().orEmpty()
         if (!PhoneNumber.isValid(phone)) {
             binding.tvSetupStatus.setText(R.string.setup_phone_invalid)
+            return
+        }
+        if (password.isBlank()) {
+            binding.tvSetupStatus.setText(R.string.setup_password_required)
             return
         }
         binding.btnBind.isEnabled = false
         binding.tvSetupStatus.setText(R.string.setup_binding)
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                ReportClient.bind(phone, deviceId(), appVersion())
+                ReportClient.bind(phone, password, deviceId(), appVersion())
             }
             binding.btnBind.isEnabled = true
             if (!result.success) {
@@ -127,6 +132,7 @@ class SetupGuideActivity : AppCompatActivity() {
             prefs.boundDisplayName = result.displayName.ifBlank { result.username }
             prefs.boundStoreName = result.storeName
             prefs.deviceToken = result.deviceToken
+            binding.etPassword.setText("")
             prefs.applyUploadConfig(
                 slots = result.slots,
                 workStart = result.workStart,
@@ -141,7 +147,7 @@ class SetupGuideActivity : AppCompatActivity() {
     }
 
     private fun finishSetup() {
-        if (prefs.boundPhone.isBlank()) {
+        if (!prefs.hasDeviceBinding()) {
             binding.tvSetupStatus.setText(R.string.setup_status_bind_first)
             return
         }
@@ -157,7 +163,7 @@ class SetupGuideActivity : AppCompatActivity() {
     }
 
     private fun updateUi() {
-        val bound = prefs.boundPhone.isNotBlank()
+        val bound = prefs.hasDeviceBinding()
         val callLog = hasCallLogPermission()
         val exactAlarm = ReportScheduler.isExactAlarmAllowed(this)
         val notificationsEnabled = DeviceSettingsHelper.areNotificationsEnabled(this)

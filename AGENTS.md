@@ -5,7 +5,7 @@
 小米外呼统计（CallPulse）：原生 Android 通话统计 App，读取本地 Call Log，支持日、周、月汇总及周/月按天明细，并可选地把当日通话统计上报到服务器。
 
 - 谁在用：门店一线人员按天看自己的外呼量；主管/总部通过配单 SaaS「运营概览 → 今日数据」或飞书月度文档看汇总。
-- 交付形态：用户只输入工作手机号绑定系统账号，不再配置服务器/令牌/时隙；`SAAS_BASE_URL` 与 `SAAS_API_KEY` 通过构建期环境变量注入 BuildConfig，APK 不内置密钥。
+- 交付形态：用户只输入工作手机号绑定系统账号，不再配置服务器/令牌/时隙；`SAAS_BASE_URL` 与 `device_token（绑定接口下发）` 通过构建期环境变量注入 BuildConfig，APK 不内置密钥。
 - 当前状态：版本 `1.8.1`、`versionCode=12`（以根目录 `gradle.properties` 为准）；已实现手机号绑定、每日 11:00/15:00/18:00 仅今日上传、WorkManager 主引擎 + 精确闹钟加速 + 安装/更新引导；主页面 M3E 风格化（含每日目标进度/编辑与目标达成通知 + 礼花庆祝浮层）；引导页权限与自动化支持国内主流 ROM（小米/红米、华为、荣耀、OPPO/一加/realme、vivo/iQOO、魅族、三星）的自启动/省电页跳转与回退；周/月本机统计改为二级入口；旧版飞书模式保留兼容。
 - 本期不做：桌面 Widget、CSV/Excel 导出、自定义黑名单、权限与旋转的 instrumented UI 测试（见 `docs/prd.md` 第 5 节）。
 - 需求与范围见 `docs/prd.md`，实现细节见 `docs/spec.md`，架构规则见 `docs/architecture.md`。
@@ -26,7 +26,7 @@
 | 跑全部单测 | `.\gradlew.bat :app:testDebugUnitTest`（报告 `app/build/reports/tests/testDebugUnitTest/index.html`） |
 | 只跑一个测试类 | `.\gradlew.bat :app:testDebugUnitTest --tests "com.example.callcounter.domain.CallLogProcessorTest"` |
 | 静态检查 | `.\gradlew.bat :app:ktlintCheck :app:lintDebug` |
-| 构建签名 Release | `.\gradlew.bat :app:assembleRelease`（需 `SAAS_BASE_URL` / `SAAS_API_KEY` 与 `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD`） |
+| 构建签名 Release | `.\gradlew.bat :app:assembleRelease`（需 `SAAS_BASE_URL` 与 `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD`） |
 | 一键发版 | `.\scripts\release.ps1 -VersionName <x.y.z> -VersionCode <n> -ReleaseNotes "<说明>"` |
 | 配置签名环境变量 | `.\scripts\set-release-env.ps1` |
 | 服务端测试 | `cd server; python -m unittest discover -s tests -t . -v` |

@@ -102,7 +102,7 @@ class ReportWorker(
             return Result.success()
         }
         val phone = prefs.boundPhone.trim()
-        if (phone.isEmpty()) {
+        if (phone.isEmpty() || prefs.deviceToken.isBlank()) {
             setStatus(prefs, context.getString(R.string.report_status_unbound), "PHONE_UNBOUND")
             return Result.failure()
         }
@@ -114,7 +114,7 @@ class ReportWorker(
         }
 
         // 每天首次执行拉取一次 SaaS 配置，避免后台调整 slots/工作时段后老设备永久 SLOT_INVALID。
-        val refreshed = refreshConfigIfNeeded(context, prefs, phone, today)
+        val refreshed = refreshConfigIfNeeded(prefs, today)
         if (refreshed) {
             ReportScheduler.schedule(context)
         }
@@ -222,7 +222,7 @@ class ReportWorker(
 
         if (result.code == "SLOT_INVALID") {
             // 配置可能刚被后台修改：强制刷新并重排下一次调度。
-            refreshConfigIfNeeded(context, prefs, phone, today, force = true)
+            refreshConfigIfNeeded(prefs, today, force = true)
             ReportScheduler.schedule(context)
             prefs.removePending(payload)
             setStatus(
@@ -261,14 +261,14 @@ class ReportWorker(
     ): SendResult = ReportClient.sendTodayReport(phone, payload, deviceToken = prefs.deviceToken)
 
     private fun refreshConfigIfNeeded(
-        context: Context,
         prefs: PrefsHelper,
-        phone: String,
         today: String,
         force: Boolean = false
     ): Boolean {
         if (!force && prefs.lastConfigRefreshDate == today) return false
-        val result = ReportClient.bind(phone, deviceId(context), appVersion(context))
+        val token = prefs.deviceToken
+        if (token.isBlank()) return false
+        val result = ReportClient.fetchConfig(token)
         if (!result.success) return false
         prefs.applyUploadConfig(
             slots = result.slots,
@@ -276,7 +276,6 @@ class ReportWorker(
             workEnd = result.workEnd,
             onlyWorkHours = result.onlyWorkHours
         )
-        if (result.deviceToken.isNotBlank()) prefs.deviceToken = result.deviceToken
         prefs.lastConfigRefreshDate = today
         return true
     }

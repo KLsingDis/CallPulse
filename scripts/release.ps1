@@ -100,7 +100,6 @@ if (-not $keystore) {
 Require-Environment "RELEASE_STORE_PASSWORD" | Out-Null
 Require-Environment "RELEASE_KEY_ALIAS" | Out-Null
 Require-Environment "RELEASE_KEY_PASSWORD" | Out-Null
-Require-Environment "SAAS_API_KEY" | Out-Null
 Require-Environment "SAAS_BASE_URL" | Out-Null
 if (-not $SkipGitee) {
     $script:giteeToken = Require-Environment "GITEE_TOKEN"

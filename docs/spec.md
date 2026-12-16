@@ -129,8 +129,8 @@ CallPulse (Android)
 
 - 在 `app/build.gradle.kts` 开启 `buildFeatures.buildConfig = true`（如未开启），从 Gradle 属性/环境变量注入：
   - `SAAS_BASE_URL`（公开地址，如线上 SaaS 域名）
-  - `SAAS_API_KEY`（仅 `activity:call_write` 权限，**不入库、不进 Gradle 文件**）
-- 发布脚本 `scripts/release.ps1` 增加缺失检查：无 `SAAS_API_KEY` 时拒绝构建 Release。
+  - `device_token（绑定接口下发）`（仅 `activity:call_write` 权限，**不入库、不进 Gradle 文件**）
+- 发布脚本 `scripts/release.ps1` 增加缺失检查：无 `device_token（绑定接口下发）` 时拒绝构建 Release。
 - 代码中不再提供用户可编辑的 serverUrl/token/bot webhook。
 
 ### 3.2 本地存储与状态
@@ -174,8 +174,8 @@ CallPulse (Android)
 
 `net/ReportClient.kt` 新增/调整：
 
-- `bind(phone, deviceId, appVersion): BindResult` → `POST {SAAS_BASE_URL}/api/v1/callpulse/bind`，Bearer `SAAS_API_KEY`；解析 `account/config` 与错误码。
-- `sendTodayReport(phone, payload): SendResult` → `POST {SAAS_BASE_URL}/api/v1/callpulse/reports`，Bearer `SAAS_API_KEY`；保留现有 `send` 逻辑用于兼容/单元测试或后续清理。
+- `bind(phone, deviceId, appVersion): BindResult` → `POST {SAAS_BASE_URL}/api/v1/callpulse/bind`，Bearer `device_token（绑定接口下发）`；解析 `account/config` 与错误码。
+- `sendTodayReport(phone, payload): SendResult` → `POST {SAAS_BASE_URL}/api/v1/callpulse/reports`，Bearer `device_token（绑定接口下发）`；保留现有 `send` 逻辑用于兼容/单元测试或后续清理。
 - 统一读取错误体和 `code`，把 `PHONE_UNBOUND` / `ACCOUNT_DISABLED` / `DATE_NOT_TODAY` / `SLOT_INVALID` 映射为可展示状态。
 
 ### 3.6 仅今日数据策略
@@ -240,7 +240,7 @@ ACTIVE ──缺权限/更新──▶ NEEDS_ATTENTION ──补齐──▶ ACT
 ## 5. 非功能与安全
 
 - 时区：App 用设备本地日期，SaaS 用服务器本地日期；默认均在中国时区。跨时区或设备时间异常会导致 `DATE_NOT_TODAY`，App 展示提示并在下个节点重试。
-- 密钥：`SAAS_API_KEY` 不写入仓库、日志、崩溃信息；只注入 Release 构建；权限仅 `activity:call_write`；建议服务端做每手机号/IP 频率限制。
+- 密钥：`device_token（绑定接口下发）` 不写入仓库、日志、崩溃信息；只注入 Release 构建；权限仅 `activity:call_write`；建议服务端做每手机号/IP 频率限制。
 - 隐私：仅上传手机号、日期、呼入/呼出累计数、slot、设备 ID、App 版本；不上传号码明细或联系人姓名。
 - 日志：服务端记录绑定与上报 usage_logs，便于排查未匹配手机号与异常设备。
 

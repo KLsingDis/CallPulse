@@ -18,16 +18,6 @@ android {
     val saasBaseUrl = providers.gradleProperty("callpulse.saasBaseUrl")
         .orElse(System.getenv("SAAS_BASE_URL") ?: "")
         .get()
-    val saasApiKey = providers.gradleProperty("callpulse.saasApiKey")
-        .orElse(System.getenv("SAAS_API_KEY") ?: "")
-        .get()
-    // Debug 构建禁止默认携带生产应用 key；需要联调时显式注入独立的调试 key。
-    val debugSaasBaseUrl = providers.gradleProperty("callpulse.debugSaasBaseUrl")
-        .orElse(System.getenv("SAAS_DEBUG_BASE_URL") ?: saasBaseUrl)
-        .get()
-    val debugSaasApiKey = providers.gradleProperty("callpulse.debugSaasApiKey")
-        .orElse(System.getenv("SAAS_DEBUG_API_KEY") ?: "")
-        .get()
 
     defaultConfig {
         applicationId = "com.example.callcounter"
@@ -36,7 +26,6 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         buildConfigField("String", "SAAS_BASE_URL", "\"${saasBaseUrl.escapeForBuildConfig()}\"")
-        buildConfigField("String", "SAAS_API_KEY", "\"${saasApiKey.escapeForBuildConfig()}\"")
     }
 
     val releaseKeystoreFile = listOfNotNull(
@@ -63,8 +52,6 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("String", "SAAS_BASE_URL", "\"${debugSaasBaseUrl.escapeForBuildConfig()}\"")
-            buildConfigField("String", "SAAS_API_KEY", "\"${debugSaasApiKey.escapeForBuildConfig()}\"")
             if (hasUnifiedSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }

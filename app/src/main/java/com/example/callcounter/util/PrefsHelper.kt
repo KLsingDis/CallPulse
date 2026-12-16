@@ -164,6 +164,9 @@ class PrefsHelper(context: Context) {
         get() = getSecret(KEY_BOUND_PHONE_ENC, KEY_BOUND_PHONE_LEGACY, "")
         set(value) = setSecret(KEY_BOUND_PHONE_ENC, KEY_BOUND_PHONE_LEGACY, value)
 
+    fun hasDeviceBinding(): Boolean =
+        boundPhone.isNotBlank() && deviceToken.isNotBlank()
+
     var boundUsername: String
         get() = prefs.getString(KEY_BOUND_USERNAME, "") ?: ""
         set(value) = prefs.edit().putString(KEY_BOUND_USERNAME, value).apply()

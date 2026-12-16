@@ -40,7 +40,6 @@ For builds that talk to the companion SaaS, provide the base URL and the app-sco
 
 ```powershell
 $env:SAAS_BASE_URL = "https://your-saas.example.com"
-$env:SAAS_API_KEY = "pk_..."
 ```
 
 The Android integration uses `POST /api/v1/callpulse/bind` and `POST /api/v1/callpulse/reports` on the companion SaaS repo (`aunties-ordering-saas-wt-license`). The old Feishu companion server in `server/` remains for legacy deployments.
@@ -161,7 +160,6 @@ $env:RELEASE_STORE_PASSWORD = "your-keystore-password"
 $env:RELEASE_KEY_ALIAS = "your-key-alias"
 $env:RELEASE_KEY_PASSWORD = "your-key-password"
 $env:SAAS_BASE_URL = "https://your-saas.example.com"
-$env:SAAS_API_KEY = "pk_..."
 .\scripts\release.ps1 -VersionName 1.9.0 -VersionCode 13 -ReleaseNotes "Security hardening and reliability fixes"
 ```
 
@@ -177,7 +175,7 @@ The default flow from 1.5.0 integrates with the 配单 SaaS (`aunties-ordering-s
 4. Reported counts are cumulative totals per slot; the SaaS keeps per-slot history and uses the maximum value across slots (never sums them).
 5. The SaaS writes to `daily_activity_reports`, visible under 运营概览 → 今日数据.
 
-The app shows no server/token/mode/slot/work-window settings to users. `SAAS_BASE_URL` and `SAAS_API_KEY` are injected at build time via environment variables and must not be committed. The old Feishu group-bot / companion server path in `docs/feishu-automation.md` is legacy compatibility only.
+The app shows no server/token/mode/slot/work-window settings to users. `SAAS_BASE_URL` and `device_token（绑定接口下发）` are injected at build time via environment variables and must not be committed. The old Feishu group-bot / companion server path in `docs/feishu-automation.md` is legacy compatibility only.
 
 ### Scheduling & automation
 

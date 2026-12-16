@@ -102,9 +102,9 @@
     <string name="report_setup_start">Set up</string>
     <string name="report_status_slot_done">%1$s slot already uploaded today</string>
     <string name="setup_title">Enable daily call upload</string>
-    <string name="setup_description">Enter your work phone once; the account is linked automatically. Today\'s call count is uploaded only at 11:00 / 15:00 / 18:00 — no history is sent.</string>
+    <string name="setup_description">Enter your work phone number and account password to bind this device. Today\'s aggregate call count, work phone number, device identifier, and app version are uploaded only at 11:00 / 15:00 / 18:00; call numbers and call details are never uploaded.</string>
     <string name="setup_phone_hint">Work phone number</string>
-    <string name="setup_bind">Bind phone</string>
+    <string name="setup_bind">Bind device</string>
     <string name="setup_rebind">Rebind</string>
     <string name="setup_permissions_title">Permissions and automation</string>
     <string name="setup_call_log">Call log permission (required)</string>
@@ -161,4 +161,6 @@
     <string name="report_status_read_failed">Failed to read call log; this slot was not uploaded. Check permission and retry.</string>
     <string name="report_status_config_refreshed">Upload config refreshed; will retry with the new slots.</string>
     <string name="report_status_last_with_code">Last upload: %1$s (%2$s)</string>
+    <string name="setup_password_hint">Work account password (used only for binding; not stored)</string>
+    <string name="setup_password_required">Enter work phone number and account password</string>
 </resources>

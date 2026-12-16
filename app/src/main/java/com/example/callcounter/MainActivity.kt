@@ -105,7 +105,7 @@ class MainActivity : AppCompatActivity() {
         initViews()
         observeUploadWork()
         observeViewModel()
-        if (prefs.reportEnabled && prefs.boundPhone.isBlank()) {
+        if (prefs.reportEnabled && !prefs.hasDeviceBinding()) {
             // 旧版本升级：旧的服务器/令牌配置不再可用，关闭旧排程并重新走手机号绑定。
             prefs.reportEnabled = false
             ReportScheduler.cancel(this)
@@ -121,7 +121,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshStats()
         updateReportCard()
-        if (prefs.reportEnabled && prefs.boundPhone.isNotBlank()) {
+        if (prefs.reportEnabled && prefs.hasDeviceBinding()) {
             ReportScheduler.schedule(this)
             maybeCatchUpToday()
         }
@@ -137,7 +137,7 @@ class MainActivity : AppCompatActivity() {
             SetupState(
                 lastSeenVersionCode = prefs.lastSeenVersionCode,
                 currentVersionCode = BuildConfig.VERSION_CODE,
-                bound = prefs.boundPhone.isNotBlank(),
+                bound = prefs.hasDeviceBinding(),
                 hasCallLogPermission = hasCallLogPermission(),
                 scheduled = prefs.scheduledSlots.isNotBlank()
             )
@@ -204,7 +204,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun reuploadNow() {
         if (uploadRunning) return
-        if (prefs.boundPhone.isBlank()) {
+        if (!prefs.hasDeviceBinding()) {
             binding.reportCard.tvUploadStatus.setText(R.string.report_status_unbound)
             return
         }
@@ -303,7 +303,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateReportCard() {
-        val bound = prefs.boundPhone.isNotBlank()
+        val bound = prefs.hasDeviceBinding()
         val account = if (bound) {
             val name = prefs.boundDisplayName.ifBlank { prefs.boundUsername }
             val store = prefs.boundStoreName

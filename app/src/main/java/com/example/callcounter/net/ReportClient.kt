@@ -32,21 +32,34 @@ object ReportClient {
 
     fun bind(
         phone: String,
+        password: String,
         deviceId: String,
         appVersion: String,
-        baseUrl: String = BuildConfig.SAAS_BASE_URL,
-        apiKey: String = BuildConfig.SAAS_API_KEY
+        baseUrl: String = BuildConfig.SAAS_BASE_URL
     ): BindResult {
         val base = normalizeBase(baseUrl)
-        if (base.isEmpty() || apiKey.isBlank()) {
+        if (base.isEmpty()) {
             return BindResult(false, "服务配置异常，请联系管理员", "CONFIG_MISSING")
         }
         val body = JSONObject().apply {
             put("phone", phone)
+            put("password", password)
             put("device_id", deviceId)
             put("app_version", appVersion)
         }
-        val response = postRaw("$base/api/v1/callpulse/bind", body, apiKey)
+        val response = postRaw("$base/api/v1/callpulse/bind", body, "")
+        return parseBindResponse(response.code, response.body, response.error)
+    }
+
+    fun fetchConfig(
+        deviceToken: String,
+        baseUrl: String = BuildConfig.SAAS_BASE_URL
+    ): BindResult {
+        val base = normalizeBase(baseUrl)
+        if (base.isEmpty() || deviceToken.isBlank()) {
+            return BindResult(false, "设备绑定已失效，请重新绑定", "CONFIG_MISSING")
+        }
+        val response = getRaw("$base/api/v1/callpulse/config", deviceToken)
         return parseBindResponse(response.code, response.body, response.error)
     }
 
@@ -54,13 +67,12 @@ object ReportClient {
         phone: String,
         payload: ReportPayload,
         baseUrl: String = BuildConfig.SAAS_BASE_URL,
-        apiKey: String = BuildConfig.SAAS_API_KEY,
         deviceToken: String = ""
     ): SendResult {
         val base = normalizeBase(baseUrl)
-        val bearer = deviceToken.trim().ifEmpty { apiKey }
+        val bearer = deviceToken.trim()
         if (base.isEmpty() || bearer.isBlank()) {
-            return SendResult(false, "服务配置异常，请联系管理员", "CONFIG_MISSING")
+            return SendResult(false, "设备绑定已失效，请重新绑定", "DEVICE_TOKEN_MISSING")
         }
         val body = JSONObject().apply {
             put("phone", phone)
@@ -122,10 +134,37 @@ object ReportClient {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("Authorization", "Bearer $token")
+                if (token.isNotBlank()) {
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
             }
             connection.outputStream.use { output ->
                 output.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            RawResponse(code, response)
+        } catch (error: IOException) {
+            RawResponse(0, "", error.message ?: "网络错误")
+        } catch (error: Exception) {
+            RawResponse(0, "", error.message ?: "请求失败")
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun getRaw(url: String, token: String): RawResponse {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 20_000
+                setRequestProperty("Accept", "application/json")
+                if (token.isNotBlank()) {
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
             }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
