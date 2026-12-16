@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -46,7 +46,21 @@ CREATE TABLE IF NOT EXISTS processed_messages (
     message_id TEXT PRIMARY KEY,
     received_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 """
+
+
+def _normalize_time(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 class Database:
@@ -80,14 +94,27 @@ class Database:
 
     # ── reports ──────────────────────────────────────────────────────────
 
-    def upsert_report(self, report: ReportIn) -> None:
+    def upsert_report(self, report: ReportIn) -> bool:
+        """Insert/update a report. Returns False when a stale replay is ignored."""
         now = iso_now()
-        reported_at = (
-            report.reported_at.isoformat(timespec="seconds")
-            if report.reported_at
-            else now
+        incoming_time = _normalize_time(
+            report.reported_at or datetime.now(timezone.utc)
         )
+        reported_at = incoming_time.isoformat(timespec="seconds")
         with self._session() as connection:
+            existing = connection.execute(
+                "SELECT reported_at FROM reports WHERE person = ? AND date = ?",
+                (report.person, report.date.isoformat()),
+            ).fetchone()
+            if existing:
+                try:
+                    existing_time = _normalize_time(
+                        datetime.fromisoformat(str(existing["reported_at"]))
+                    )
+                except ValueError:
+                    existing_time = None
+                if existing_time and incoming_time < existing_time:
+                    return False
             connection.execute(
                 """
                 INSERT INTO reports (
@@ -124,6 +151,7 @@ class Database:
                     now,
                 ),
             )
+        return True
 
     def reports_for_date(self, day: date) -> list[dict[str, Any]]:
         with self._session() as connection:
@@ -251,3 +279,19 @@ class Database:
             )
             return cursor.rowcount > 0
 
+    # ── audit log ────────────────────────────────────────────────────────
+
+    def record_audit(self, actor: str, action: str, detail: str) -> None:
+        with self._session() as connection:
+            connection.execute(
+                "INSERT INTO audit_log(actor, action, detail, created_at) VALUES (?, ?, ?, ?)",
+                (actor[:64], action[:64], detail[:500], iso_now()),
+            )
+
+    def recent_audit(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self._session() as connection:
+            rows = connection.execute(
+                "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?",
+                (max(1, min(int(limit), 500)),),
+            ).fetchall()
+        return [dict(row) for row in rows]

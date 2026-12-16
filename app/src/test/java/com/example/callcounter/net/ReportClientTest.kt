@@ -98,4 +98,16 @@ class ReportClientTest {
         )
         assertTrue(result.success)
     }
+
+    @Test
+    fun `allows only https or local debug urls`() {
+        assertTrue(ReportClient.isAllowedUrl("https://www.jzpd.cloud"))
+        assertTrue(ReportClient.isAllowedUrl("http://localhost:8000"))
+        assertTrue(ReportClient.isAllowedUrl("http://127.0.0.1:8000"))
+        assertTrue(ReportClient.isAllowedUrl("http://10.0.2.2:8000"))
+        assertFalse(ReportClient.isAllowedUrl("http://example.com"))
+        assertFalse(ReportClient.isAllowedUrl("http://192.168.1.10:8000"))
+        assertFalse(ReportClient.isAllowedUrl("ftp://example.com"))
+        assertFalse(ReportClient.isAllowedUrl(""))
+    }
 }

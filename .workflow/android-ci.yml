@@ -38,6 +38,9 @@ stages:
         jdkVersion: 17
         gradleVersion: 8.4
         commands:
+          - python3 scripts/security_scan.py --root .
+          - python3 -m unittest discover -s scripts/tests -v
+          - python3 scripts/generate_sbom.py --root . --output sbom.json
           - |
             set -e
             SDK_ROOT="${ANDROID_SDK_ROOT}"

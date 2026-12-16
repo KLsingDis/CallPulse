@@ -15,6 +15,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Repository security scan
+        run: |
+          python3 scripts/security_scan.py --root .
+          python3 -m unittest discover -s scripts/tests -v
+          python3 scripts/generate_sbom.py --root . --output sbom.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.json
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -33,6 +45,9 @@ jobs:
 
       - name: Lint
         run: ./gradlew :app:lintDebug --stacktrace
+
+      - name: Ktlint
+        run: ./gradlew :app:ktlintCheck --stacktrace
 
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug --stacktrace

@@ -22,6 +22,23 @@ def iso_now() -> str:
     return utc_now().isoformat(timespec="seconds")
 
 
+def mask_person(name: str) -> str:
+    """Return a log-safe representation of a person name."""
+    if not name:
+        return "-"
+    if len(name) == 1:
+        return "*"
+    return name[0] + "*" * (len(name) - 1)
+
+
+def mask_device(value: str) -> str:
+    if not value:
+        return "-"
+    if len(value) <= 6:
+        return "*" * len(value)
+    return value[:2] + "***" + value[-2:]
+
+
 class ReportIn(BaseModel):
     person: str = Field(..., min_length=1, max_length=64)
     date: date
@@ -30,6 +47,26 @@ class ReportIn(BaseModel):
     device_id: str = Field("", max_length=128)
     app_version: str = Field("", max_length=32)
     reported_at: datetime | None = None
+    slot: str = Field("", max_length=16)
+    window_start: str = Field("", max_length=8)
+    window_end: str = Field("", max_length=8)
+
+    @field_validator("slot")
+    @classmethod
+    def sane_slot(cls, value: str) -> str:
+        value = value.strip()
+        if value and value != "manual":
+            if not re.fullmatch(r"\d{2}:\d{2}", value):
+                raise ValueError("slot must be HH:mm or manual")
+        return value
+
+    @field_validator("window_start", "window_end")
+    @classmethod
+    def sane_window(cls, value: str) -> str:
+        value = value.strip()
+        if value and not re.fullmatch(r"\d{2}:\d{2}", value):
+            raise ValueError("window must be HH:mm")
+        return value
 
     @field_validator("person")
     @classmethod

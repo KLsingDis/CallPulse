@@ -17,7 +17,8 @@ data class ReportPayload(
     /** 本次统计的工作时段止（"18:30"）；空 = 全天口径。 */
     val windowEnd: String = ""
 ) {
-    fun toJson(): JSONObject = JSONObject().apply {
+    /** 纯字段表：只包含聚合统计字段，便于单元测试确认未夹带号码/明细。 */
+    fun toFields(): Map<String, Any> = buildMap {
         put("person", person)
         put("date", date)
         put("outgoing", outgoing)
@@ -30,6 +31,12 @@ data class ReportPayload(
         if (slot.isNotEmpty()) put("slot", slot)
         if (windowStart.isNotEmpty()) put("window_start", windowStart)
         if (windowEnd.isNotEmpty()) put("window_end", windowEnd)
+    }
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        for ((key, value) in toFields()) {
+            put(key, value)
+        }
     }
 
     fun toJsonString(): String = toJson().toString()

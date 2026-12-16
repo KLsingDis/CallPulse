@@ -11,10 +11,13 @@ python -m venv .venv
 . .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
+# 编辑 .env：至少填写 REPORT_TOKENS 或 REPORT_TOKEN（未配置时服务拒绝启动）
 uvicorn app.main:app --reload
 ```
 
-飞书机器人事件订阅回调地址：`https://你的域名/api/v1/feishu/events`。
+安全加固后默认要求：`REPORT_TOKENS=令牌1:姓名1,令牌2:姓名2`（推荐，按人独立并校验姓名）；旧共享 `REPORT_TOKEN` 仅在未配置 `REPORT_TOKENS` 或显式 `ALLOW_SHARED_REPORT_TOKEN=true` 时生效。群机器人事件写入默认关闭（`FEISHU_BOT_INGEST_ENABLED=false`），数据请走带凭证的服务器 API。管理接口需 `ADMIN_TOKEN`，未配置时自动关闭。
+
+飞书机器人事件订阅回调地址：`https://你的域名/api/v1/feishu/events`（仅临时启用群机器人写入时使用）。
 
 ## 检查表格
 

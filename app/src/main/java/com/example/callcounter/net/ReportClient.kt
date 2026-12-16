@@ -77,10 +77,7 @@ object ReportClient {
     /** 兼容旧接口的测试/迁移能力，新的手机号绑定流程不调用它。 */
     fun send(serverUrl: String, token: String, payload: ReportPayload): SendResult {
         val base = normalizeBase(serverUrl)
-        if (base.isEmpty()) return SendResult(false, "服务器地址为空")
-        if (!base.startsWith("https://") && !base.startsWith("http://")) {
-            return SendResult(false, "服务器地址必须以 https:// 或 http:// 开头")
-        }
+        if (base.isEmpty()) return SendResult(false, "服务器地址必须以 https:// 开头（本机调试除外）")
 
         val body = payload.toJson()
         return postJson(
@@ -90,11 +87,19 @@ object ReportClient {
         )
     }
 
+    /** HTTPS 强制；仅允许本机/模拟器调试地址使用明文 HTTP。 */
+    fun isAllowedUrl(url: String): Boolean {
+        val value = url.trim()
+        if (value.startsWith("https://", ignoreCase = true)) return true
+        return value.startsWith("http://localhost", ignoreCase = true) ||
+            value.startsWith("http://127.0.0.1", ignoreCase = true) ||
+            value.startsWith("http://10.0.2.2", ignoreCase = true)
+    }
+
     private fun normalizeBase(raw: String): String {
         val base = raw.trim().trimEnd('/')
         if (base.isEmpty()) return ""
-        if (!base.startsWith("https://") && !base.startsWith("http://")) return ""
-        return base
+        return if (isAllowedUrl(base)) base else ""
     }
 
     private data class RawResponse(

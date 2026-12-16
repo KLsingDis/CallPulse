@@ -24,8 +24,10 @@ class PrefsHelper(context: Context) {
         private const val KEY_REPORT_MODE = "report_mode"
         private const val KEY_PERSON_NAME = "report_person_name"
         private const val KEY_SERVER_URL = "report_server_url"
-        private const val KEY_REPORT_TOKEN = "report_token"
-        private const val KEY_BOT_WEBHOOK_URL = "report_bot_webhook_url"
+        private const val KEY_REPORT_TOKEN_LEGACY = "report_token"
+        private const val KEY_REPORT_TOKEN_ENC = "report_token_enc"
+        private const val KEY_BOT_WEBHOOK_LEGACY = "report_bot_webhook_url"
+        private const val KEY_BOT_WEBHOOK_ENC = "report_bot_webhook_url_enc"
         private const val KEY_LAST_REPORT_STATUS = "last_report_status"
         private const val KEY_LAST_REPORT_TIME = "last_report_time"
         private const val KEY_PENDING_REPORTS = "pending_reports"
@@ -34,7 +36,8 @@ class PrefsHelper(context: Context) {
         private const val KEY_WORK_END = "report_work_end"
         private const val KEY_ONLY_WORK_HOURS = "report_only_work_hours"
         private const val KEY_SCHEDULED_SLOTS = "report_scheduled_slots"
-        private const val KEY_BOUND_PHONE = "bound_phone"
+        private const val KEY_BOUND_PHONE_LEGACY = "bound_phone"
+        private const val KEY_BOUND_PHONE_ENC = "bound_phone_enc"
         private const val KEY_BOUND_USERNAME = "bound_username"
         private const val KEY_BOUND_DISPLAY_NAME = "bound_display_name"
         private const val KEY_BOUND_STORE_NAME = "bound_store_name"
@@ -101,12 +104,36 @@ class PrefsHelper(context: Context) {
         set(value) = prefs.edit().putString(KEY_SERVER_URL, value).apply()
 
     var reportToken: String
-        get() = prefs.getString(KEY_REPORT_TOKEN, DEFAULT_REPORT_TOKEN) ?: DEFAULT_REPORT_TOKEN
-        set(value) = prefs.edit().putString(KEY_REPORT_TOKEN, value).apply()
+        get() = getSecret(KEY_REPORT_TOKEN_ENC, KEY_REPORT_TOKEN_LEGACY, DEFAULT_REPORT_TOKEN)
+        set(value) = setSecret(KEY_REPORT_TOKEN_ENC, KEY_REPORT_TOKEN_LEGACY, value)
 
     var botWebhookUrl: String
-        get() = prefs.getString(KEY_BOT_WEBHOOK_URL, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_BOT_WEBHOOK_URL, value).apply()
+        get() = getSecret(KEY_BOT_WEBHOOK_ENC, KEY_BOT_WEBHOOK_LEGACY, "")
+        set(value) = setSecret(KEY_BOT_WEBHOOK_ENC, KEY_BOT_WEBHOOK_LEGACY, value)
+
+    private fun getSecret(encKey: String, legacyKey: String, default: String): String {
+        val stored = prefs.getString(encKey, null)
+        if (stored != null) return SecretCipher.decrypt(stored)
+        val legacy = prefs.getString(legacyKey, default) ?: default
+        if (legacy.isNotEmpty()) {
+            val encrypted = runCatching { SecretCipher.encrypt(legacy) }.getOrNull()
+            if (encrypted != null) {
+                prefs.edit()
+                    .putString(encKey, encrypted)
+                    .remove(legacyKey)
+                    .apply()
+            }
+        }
+        return legacy
+    }
+
+    private fun setSecret(encKey: String, legacyKey: String, value: String) {
+        val stored = runCatching { SecretCipher.encrypt(value) }.getOrElse { value }
+        prefs.edit()
+            .putString(encKey, stored)
+            .remove(legacyKey)
+            .apply()
+    }
 
     var lastReportStatus: String
         get() = prefs.getString(KEY_LAST_REPORT_STATUS, "") ?: ""
@@ -118,8 +145,8 @@ class PrefsHelper(context: Context) {
 
     /** 绑定手机号（与 SaaS 系统账号关联的唯一输入项）。 */
     var boundPhone: String
-        get() = prefs.getString(KEY_BOUND_PHONE, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_BOUND_PHONE, value).apply()
+        get() = getSecret(KEY_BOUND_PHONE_ENC, KEY_BOUND_PHONE_LEGACY, "")
+        set(value) = setSecret(KEY_BOUND_PHONE_ENC, KEY_BOUND_PHONE_LEGACY, value)
 
     var boundUsername: String
         get() = prefs.getString(KEY_BOUND_USERNAME, "") ?: ""

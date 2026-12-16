@@ -1,11 +1,9 @@
-# 每日外呼量自动写入飞书（旧版兼容）
+# 每日外呼量自动写入飞书
 
-> 1.5.0 起默认流程改为「CallPulse × 配单 SaaS 手机号绑定 + 今日 11:00/15:00/18:00 三节点上报」，文档见 `docs/prd.md`、`docs/spec.md`。本文件保留给仍在用旧版飞书 companion server / 群机器人模式的门店。
+目标：每台手机在每天 18:30 把当天去电数量写入飞书月度日报，并在每月 25 日新表生成后自动切换。支持两种上报方式：
 
-目标：每台手机按配置的上报节点（旧版默认 `10:30,18:30`，可自定义并受工作时段裁剪）把当天去电数量写入飞书月度日报，并在每月 25 日新表生成后自动切换。支持两种上报方式：
-
-- **方案 A（可选：飞书群机器人）**：App → 飞书群自定义机器人 webhook → 自建应用机器人事件订阅 → 云服务器写表。
-- **方案 B（App 默认：云服务器 API）**：App → 云服务器 API → 写表。
+- **方案 A（兼容旧版，服务端默认关闭）**：App → 飞书群自定义机器人 webhook → 自建应用机器人事件订阅 → 云服务器写表。群消息无法证明发送者身份，不建议把群机器人作为数据写入通道；如需启用，必须配置 `FEISHU_BOT_INGEST_ENABLED=true`、`FEISHU_VERIFICATION_TOKEN` 与 `FEISHU_BOT_CHAT_ID`。
+- **方案 B（推荐默认）**：App → 云服务器 API（HTTPS + 按人/设备独立令牌）→ 写表。
 
 两种方式最终都落到同一张月度日报，服务端逻辑和“每月自动切表”完全一致。
 
@@ -15,7 +13,7 @@
 
 ```text
 Android App（谢志成/吴海娟手机）
-   │  到上报节点时读取本机通话记录，按现有短号过滤 + 去重规则统计去电数
+   │  18:30 读取本机通话记录，按现有短号过滤 + 去重规则统计去电数
    │  HTTPS POST 自定义机器人 webhook
    │  text: [callpulse] {"person":"谢志成","date":"2026-11-04","outgoing":57,...}
    ▼
@@ -42,7 +40,7 @@ Android App → HTTPS POST /api/v1/reports → 云服务器 → 飞书月度日�
 
 ## 2. 飞书开放平台
 
-现有自建应用已经能读写这张表，可以直接复用已有应用的 `app_id`、`app_secret`（从密码管理器或 `server/.env` 读取，禁止提交到仓库）。
+现有自建应用已经能读写这张表，可以直接复用 `E:\代码块\claw\config\feishu.json` 里的 `app_id`、`app_secret`。
 
 如果以后重新建应用，需要：
 
@@ -54,7 +52,7 @@ Android App → HTTPS POST /api/v1/reports → 云服务器 → 飞书月度日�
 4. 把应用加入该知识库：知识库 → 更多 → 成员管理 → 添加应用 → 给予可编辑/可管理权限。
 5. 确认应用能读到“2026年11月日报”，并能写入个人工作表。
 
-链接里的 `VInmwmRN9i0y5GkHCbHcV6UPnBh` 是知识库节点 token；服务端会先调用 `wiki/v2/spaces/get_node` 换成真正的 `spreadsheet_token`，所以配置里填 wiki token 或表格 token 都可以。
+文档链接里的知识库节点 token 只在本地部署时填写到 `.env`；服务端会先调用 `wiki/v2/spaces/get_node` 换成真正的 `spreadsheet_token`，所以配置里填 wiki token 或表格 token 都可以。仓库与文档不再保存真实知识库标识。
 
 ### 群机器人模式额外配置
 
@@ -95,19 +93,25 @@ nano .env
 
 ```dotenv
 DOMAIN=call.example.com
-REPORT_TOKEN=用 openssl rand -hex 32 生成   # 仅方案 B 需要
-ADMIN_TOKEN=用 openssl rand -hex 32 生成    # 查状态/重试用
+# 推荐按人/门店独立签发，例如：token1:谢志成,token2:吴海娟
+REPORT_TOKENS=用 openssl rand -hex 32 生成:姓名
+REPORT_TOKEN=                      # 旧共享令牌仅在未配置 REPORT_TOKENS 时生效
+ALLOW_SHARED_REPORT_TOKEN=false
+ADMIN_TOKEN=用 openssl rand -hex 32 生成    # 查状态/重试/审计
+ADMIN_IP_ALLOWLIST=                # 可选：限制管理接口来源 IP
 FEISHU_APP_ID=cli_xxx
 FEISHU_APP_SECRET=xxx
+FEISHU_WIKI_SPACE_ID=<你的知识库 space_id>
+FEISHU_WIKI_PARENT_NODE_TOKEN=<月度日报父节点 node_token>
 ```
 
 如果只走群机器人模式，`REPORT_TOKEN` 可以随便填一个占位值；还需要在后面的“群机器人模式额外配置”里填 `FEISHU_VERIFICATION_TOKEN`。
 
-知识库和父节点已经填好：
+知识库和父节点需要在服务器 `.env` 里按实际文档填写（不在仓库保存真实值）：
 
 ```dotenv
-FEISHU_WIKI_SPACE_ID=7527521875447808028
-FEISHU_WIKI_PARENT_NODE_TOKEN=FaF3w8atfi4pyvkd9iQc6gTBnBa
+FEISHU_WIKI_SPACE_ID=<你的知识库 space_id>
+FEISHU_WIKI_PARENT_NODE_TOKEN=<月度日报父节点 node_token>
 FEISHU_DOC_TITLE_REGEX=(?P<year>[0-9]{4})年(?P<month>[0-9]{1,2})月
 ```
 
@@ -196,7 +200,7 @@ systemctl enable --now callpulse-sync
 2. 打开 App，进入“统计设置”下方的“自动上报到飞书”：
 
    - 姓名：必须和工作表名完全一致，例如 `谢志成`、`吴海娟`。
-   - 打开“自动上报”，填写上报节点（默认 `10:30,18:30`）与工作时段，点“保存”。
+   - 打开“每天 18:30 自动上报”，点“保存”。
    - 按提示授予“精确闹钟”权限。
 
 3. 小米手机额外设置：
@@ -205,9 +209,9 @@ systemctl enable --now callpulse-sync
    - 省电策略：无限制。
    - 最近任务里给 App 加锁（可选，但更稳）。
 
-### 4.1 方案 A：飞书群机器人（可选，非默认）
+### 4.1 方案 A：飞书群机器人（兼容旧版，服务端默认关闭）
 
-适合只需要往飞书群里发一条消息的门店：在 App 设置里勾选“通过飞书群机器人发送”，不需要保存服务器地址和令牌。默认模式是方案 B 的服务器 API。
+App 默认改为服务器 API 模式；群机器人模式仅作为兼容能力保留，服务端默认拒绝该入口（`FEISHU_BOT_INGEST_ENABLED=false`）。如确需临时启用，按下面步骤配置，并确保群里只放机器人。
 
 1. 在飞书里新建一个群，例如“外呼数据同步”。**只放两个机器人，不拉人**，这样不会有人收到消息打扰。
 2. 群设置 → 群机器人 → 添加机器人 → **自定义机器人**，复制它的 webhook 地址。安全设置建议选“自定义关键词”，关键词填 `[callpulse]`；不要选“签名校验”（App 没有实现签名）。
@@ -224,10 +228,14 @@ systemctl enable --now callpulse-sync
 6. 服务器 `.env` 增加：
 
    ```dotenv
-   FEISHU_VERIFICATION_TOKEN=飞书事件订阅里的 Verification Token
+   FEISHU_BOT_INGEST_ENABLED=true
+   FEISHU_VERIFICATION_TOKEN=飞书事件订阅里的 Verification Token（必填）
+   # 必填
    FEISHU_BOT_PREFIX=[callpulse]
-   # 可选，只接受这个群：chat_id 为 oc_ 开头，留空不限制
-   FEISHU_BOT_CHAT_ID=
+   # 必填：只接受这个群：chat_id 为 oc_ 开头
+   FEISHU_BOT_CHAT_ID=oc_xxx
+   # 可选：配置后校验飞书请求签名
+   FEISHU_ENCRYPT_KEY=
    FEISHU_BOT_ALLOW_USER=false
    ```
 
@@ -255,8 +263,9 @@ systemctl enable --now callpulse-sync
 
 如果不想经过群消息，可以关掉“通过飞书群机器人发送”，改填：
 
-- 服务器地址：`https://你的域名`
-- 上报令牌：服务器 `.env` 里的 `REPORT_TOKEN`
+- 服务器地址：`https://你的域名`（Release 只允许 HTTPS）
+- 上报令牌：服务器 `.env` 里 `REPORT_TOKENS` 分配给该员工的令牌；使用旧 `REPORT_TOKEN` 时服务端仍兼容（未配置 `REPORT_TOKENS` 或显式 `ALLOW_SHARED_REPORT_TOKEN=true`）
+- 姓名必须与令牌绑定的姓名一致，否则服务端会拒绝
 
 然后点“立即上报”，检查：
 
@@ -275,7 +284,7 @@ curl -H "X-Admin-Token: 你的ADMIN_TOKEN" \
 服务端**不写死表格 token**，每次同步都按上报日期计算月份：
 
 1. 取日期所在月份，例如 `2026-12`。
-2. 在知识库父节点 `FaF3w8atfi4pyvkd9iQc6gTBnBa` 下列出所有子文档。
+2. 在 `.env` 配置的知识库父节点（`FEISHU_WIKI_PARENT_NODE_TOKEN`）下列出所有子文档。
 3. 匹配标题里的 `年 + 月`，例如 `2026年12月日报`。
 4. 取该文档的 `obj_token`，再按人员名找 `谢志成` / `吴海娟` 工作表。
 5. 在个人表里找 `日期` 列中对应的行，写 `外呼量`（没有则写 `电话量`）列。
@@ -300,7 +309,7 @@ curl -X POST "https://call.example.com/api/v1/admin/register-doc" \
 
 ## 6. 失败重试与告警
 
-- App 端：每个上报节点一个精确闹钟 + WorkManager 兜底 + 本地离线队列；失败自动重试。
+- App 端：18:30 精确闹钟 + WorkManager 兜底 + 本地离线队列；失败自动重试。
 - 服务端：写飞书失败按 30 秒、2 分钟、10 分钟、30 分钟、1 小时退避重试。
 - 每天 21:00 会把当天记录重新写一遍，修正白天可能的遗漏。
 - 配置 `FEISHU_ALERT_WEBHOOK`（飞书群机器人 webhook）后，文档找不到、人员工作表找不到、写入失败会发群消息。
@@ -323,14 +332,15 @@ curl -X POST "https://call.example.com/api/v1/admin/register-doc" \
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
-| 手机提示 `HTTP 401` | 上报令牌不一致 | 检查 App 令牌和 `.env` 的 `REPORT_TOKEN` |
+| 手机提示 `HTTP 401` | 上报令牌不一致或共享令牌被禁用 | 检查 App 令牌与 `.env` 的 `REPORT_TOKENS`；旧 `REPORT_TOKEN` 需未配置 `REPORT_TOKENS` 或显式允许共享 |
+| 手机提示 `HTTP 403` | 姓名与令牌绑定不符 | 让姓名与 `REPORT_TOKENS` 中该令牌绑定的姓名完全一致 |
 | 手机提示 `cleartext not permitted` | 正式版用了 `http://` | 换成 HTTPS；Debug 包才允许 HTTP |
 | 服务端日志 `131006 permission denied` | 应用没有知识库/文档权限 | 把应用加入知识库成员，给可编辑权限 |
 | `没有找到人员 xx 对应的工作表` | App 姓名和工作表名不一致 | 改成完全一致，或改工作表名 |
 | `表头中没有找到 M 月 D 日对应的列` | 新表没有该日期行 | 检查个人表 B 列日期，必要时手工补行 |
 | `wrong range=...` | 单单元格范围写法不对 | 代码已使用 `AG5:AG5`，不要改回 `AG5` |
-| 到点没上报 | 小米省电/自启动限制，或未给精确闹钟 | 开自启动、无限制省电、允许精确闹钟 |
-| 到点上报了但飞书没变 | 服务端写入失败 | 看 `docker compose logs -f api`，或查 `/admin/status` |
+| 18:30 没上报 | 小米省电/自启动限制，或未给精确闹钟 | 开自启动、无限制省电、允许精确闹钟 |
+| 18:30 上报了但飞书没变 | 服务端写入失败 | 看 `docker compose logs -f api`，或查 `/admin/status` |
 | 群里没有出现上报消息 | webhook 地址错，或自定义机器人安全设置不匹配 | 检查 webhook；关键词设为 `[callpulse]`，不要开签名校验 |
 | 群里有消息但服务器没收到 | 事件订阅没配好，或自建机器人不在群里 | 检查请求地址、`FEISHU_VERIFICATION_TOKEN`、`im.message.receive_v1`，并把自建机器人拉进群 |
 | 自建机器人收不到另一个机器人的消息 | 缺少接收机器人消息的权限 | 开通 `im:message.group_msg.include_bot:read`（或 `group_at_msg.include_bot`） |
@@ -339,9 +349,10 @@ curl -X POST "https://call.example.com/api/v1/admin/register-doc" \
 
 ## 8. 安全注意
 
-- 飞书 `app_secret` 只放在服务器 `.env`，绝不能打进 APK 或提交到仓库。
-- 群机器人 webhook 地址只放在手机设置里，等同于“向这个群发消息”的凭证；群只放两个机器人，不要拉人。
-- `server/.env`、`server/data/` 已加入 `.gitignore`。
-- 手机与服务器/飞书之间必须 HTTPS；令牌用随机长字符串。
-- 建议定期轮换 `REPORT_TOKEN` / `ADMIN_TOKEN`；更换自定义机器人时重新生成 webhook。
-- 表格里已有的历史数据不会被清空；服务端只覆盖“人员 + 日期”对应的外呼量单元格。
+- 飞书 `app_secret`、知识库/父节点标识只放在服务器 `.env`，绝不能打进 APK 或提交到仓库。
+- 不建议使用群机器人 webhook 上报数据：webhook 地址等同于“向群发消息”的凭证，且群消息无法证明发送者身份。需要保留时只放机器人、不要把 webhook 随 APK 分发。
+- `server/.env`、`server/data/` 已加入 `.gitignore`；`.env` 权限建议 `chmod 600`。
+- 手机与服务器/飞书之间必须 HTTPS；服务端默认拒绝 `http://` 上报（Debug 构建除外）。令牌用随机长字符串，按人/门店独立签发。
+- 服务端默认开启请求体上限与基础限流、屏蔽内部异常回显、日志脱敏；管理接口建议配合 `ADMIN_IP_ALLOWLIST`，未配置 `ADMIN_TOKEN` 时自动关闭。
+- 建议定期轮换 `REPORT_TOKENS` / `ADMIN_TOKEN` 与飞书凭证；设备丢失/员工离职时立即更换对应令牌。
+- 服务端只保留上报聚合计数，不存储号码与通话明细；表格里已有的历史数据不会被清空，服务端只覆盖“人员 + 日期”对应的外呼量单元格。

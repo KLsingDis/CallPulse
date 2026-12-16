@@ -54,6 +54,22 @@ if ((git status --porcelain)) {
     throw "Working tree is not clean. Commit or stash changes before releasing."
 }
 
+$python = (Get-Command python -ErrorAction SilentlyContinue).Source
+if (-not $python) {
+    throw "Python 3 is required for the release security scan."
+}
+$scanScript = Join-Path $repoRoot "scripts/security_scan.py"
+& $python $scanScript --root $repoRoot
+if ($LASTEXITCODE -ne 0) {
+    throw "Repository security scan failed. Refusing to release."
+}
+$sbomScript = Join-Path $repoRoot "scripts/generate_sbom.py"
+$sbomPath = Join-Path $repoRoot "app/build/reports/callpulse-sbom.json"
+& $python $sbomScript --root $repoRoot --output $sbomPath
+if ($LASTEXITCODE -ne 0) {
+    throw "SBOM generation failed."
+}
+
 $versionFile = Join-Path $repoRoot "gradle.properties"
 Set-GradleProperty $versionFile "app.versionCode" $VersionCode
 Set-GradleProperty $versionFile "app.versionName" $VersionName
@@ -95,6 +111,14 @@ if ($LASTEXITCODE -ne 0) { throw "Release build failed." }
 
 $apk = Join-Path $repoRoot "app/build/outputs/apk/release/app-release.apk"
 if (-not (Test-Path $apk)) { throw "Release APK not found: $apk" }
+$releaseManifest = Join-Path $repoRoot "app/build/intermediates/merged_manifests/release/AndroidManifest.xml"
+if (-not (Test-Path $releaseManifest)) {
+    throw "Merged release manifest not found: $releaseManifest"
+}
+& $python $scanScript --root $repoRoot --manifest $releaseManifest --apk $apk
+if ($LASTEXITCODE -ne 0) {
+    throw "Release APK security scan failed. Refusing to publish."
+}
 $publishedName = "今日通话统计-$tag-release.apk"
 $sha256 = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
 $notes = if ([string]::IsNullOrWhiteSpace($ReleaseNotes)) { "CallPulse $VersionName`n`nSHA-256: $sha256" } else { "$ReleaseNotes`n`nSHA-256: $sha256" }
@@ -157,3 +181,4 @@ if (-not $SkipGitee) {
 Write-Host "Released CallPulse $VersionName ($tag)"
 Write-Host "APK: $publishedName"
 Write-Host "SHA-256: $sha256"
+Write-Host "SBOM: $sbomPath"

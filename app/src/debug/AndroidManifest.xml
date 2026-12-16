@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- 仅 Debug 包允许 http://，方便局域网调试；Release 必须使用 HTTPS。 -->
-    <application android:usesCleartextTraffic="true" />
+    <!-- 仅 Debug 构建允许 http://localhost 本地联调；Release 禁止明文 HTTP。 -->
+    <application
+        android:usesCleartextTraffic="true"
+        tools:replace="android:usesCleartextTraffic" />
 
 </manifest>
