@@ -36,24 +36,27 @@
 ```text
 app/src/main/java/com/example/callcounter/
 ├── CallPulseApp.kt              # Application，持有 AppContainer
-├── MainActivity.kt              # 视图层：渲染 state、权限、通知、更新检查
+├── MainActivity.kt              # 视图层：渲染 state、权限、通知、更新检查、角色电话量卡片
 ├── SetupGuideActivity.kt        # 安装/更新引导：手机号绑定 + 权限检查
+├── ScopeVolumeActivity.kt       # 二级页：门店 / 小组电话量与阿姨分享量成员明细
 ├── di/AppContainer.kt           # 手写依赖容器（无 DI 框架）
 ├── domain/
 │   ├── CallLogRules.kt          # 统计口径：去重窗口、短号开关与阈值
 │   ├── CallLogProcessor.kt      # 纯函数：过滤 → 排序 → 去重 → 汇总/按天
 │   ├── ReportConfig.kt          # 手机号/上报配置校验辅助
 │   ├── ReportSlots.kt           # 上报时隙解析（默认 11:00,15:00,18:00）
+│   ├── ScopeVolumePolicy.kt     # 角色电话量卡片模式 / 服务端 notice_code 映射
 │   ├── SetupGuidePolicy.kt      # 首次安装/更新引导分流 + 手机号校验
 │   ├── TodayOnlyPolicy.kt       # 仅今日上传判定 + 今日缺失节点自愈
 │   ├── StatsPeriods.kt          # 周从周一、月从 1 日
 │   └── StatsViewMode.kt         # DAY / WEEK / MONTH
 ├── data/
-│   ├── model/                   # UI 与领域共享的不可变数据
+│   ├── model/                   # UI 与领域共享的不可变数据（含 ScopeOverview）
 │   ├── prefs/SettingsStore.kt   # 设置抽象 + SharedPreferences 实现
 │   ├── repo/StatsRepository.kt  # 统计仓库接口与默认实现
+│   ├── repo/ScopeOverviewRepository.kt # 角色概览今日缓存 + 设备态 /overview
 │   └── source/CallLogSource.kt  # CallLog Provider 查询
-├── net/ReportClient.kt          # SaaS bind / 今日上报 / 旧版兼容客户端
+├── net/ReportClient.kt          # SaaS bind / 配置刷新 / 今日上报 / 角色概览 / 旧版兼容客户端
 ├── work/                        # ReportScheduler（WorkManager+闹钟）、ReportWorker（今日上报）
 ├── receiver/                    # 开机/时间变更/闹钟广播接收器
 ├── ui/main/
@@ -85,6 +88,8 @@ app/src/main/java/com/example/callcounter/
 | 时区 | `DefaultStatsRepository` | 以设备本地时区分日 |
 
 修改口径必须同时更新 `CallLogProcessorTest`、`StatsPeriodsTest` 与本文档。
+
+> 角色电话量与阿姨分享量卡片（2026-12-19）只读服务端 `GET /api/v1/callpulse/overview` 的聚合结果，不在 APK 本地重算；门店 / 小组范围、`call_pulse_outgoing` 跨时隙 max 与 `wechat_share_reports` 归人口径以 SaaS 为准（见 `docs/spec.md` 第 7 节）。本机 Hero 与周/月统计口径不变。
 
 ## 5. 测试策略
 

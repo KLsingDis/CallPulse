@@ -276,6 +276,10 @@ class ReportWorker(
             workEnd = result.workEnd,
             onlyWorkHours = result.onlyWorkHours
         )
+        if (result.role.isNotBlank()) {
+            prefs.boundRole = result.role
+            prefs.boundRoleLabel = result.roleLabel
+        }
         prefs.lastConfigRefreshDate = today
         return true
     }

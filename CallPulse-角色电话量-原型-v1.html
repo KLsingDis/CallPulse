@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CallPulse · APK 店长/主管电话量与阿姨分享量原型 v1</title>
+<style>
+  :root{
+    --primary:#00685F; --on-primary:#FFFFFF; --primary-container:#008378;
+    --hero-end:#005049; --surface:#FAF8FF; --surface-low:#F2F3FF; --surface-container:#EAEDFF;
+    --surface-high:#E2E7FF; --surface-highest:#DAE2FD;
+    --on-surface:#131B2E; --on-surface-variant:#3D4947; --outline:#6D7A77; --outline-variant:#BCC9C6;
+    --secondary:#9D4300; --secondary-soft:#FDE8D9; --incoming:#00685F; --incoming-soft:#E0F2F0;
+    --error:#BA1A1A; --error-soft:#FFDAD6; --on-error-soft:#93000A;
+    --bg:#eceeeb; --line:#e3e5e1; --ink:#1c1c1c; --ink-2:#5a5a57; --ink-3:#8c8c87;
+    --r:12px; --r-lg:16px; --r-xl:24px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg); color:var(--ink); font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  select,button,input{font:inherit;color:inherit}
+  .sp{flex:1}
+
+  /* ===== 原型工具条 ===== */
+  .toolbar{
+    position:sticky; top:0; z-index:30; display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+    padding:10px 18px; background:#fff; border-bottom:1px solid var(--line);
+  }
+  .toolbar b{font-size:13px}
+  .toolbar label{display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-2)}
+  .toolbar select{padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer}
+  .toolbar-tag{font-size:11px; padding:2px 8px; border-radius:999px; background:#e6f2f0; color:var(--primary); font-weight:600}
+  .tb-btn{border:1px solid var(--line); background:#fff; border-radius:8px; padding:6px 12px; font-size:12px; cursor:pointer}
+  .tb-btn:hover{background:#f7f8f6}
+  .stage{display:flex; justify-content:center; padding:24px 16px 56px; gap:20px; align-items:flex-start}
+  .proto-note{
+    width:280px; background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px 16px;
+    font-size:12.5px; color:var(--ink-2); line-height:1.7; position:sticky; top:76px;
+  }
+  .proto-note h3{margin:0 0 6px; font-size:13px; color:var(--ink)}
+  .proto-note code{font-size:11.5px; background:#f3f4f2; padding:1px 5px; border-radius:4px}
+  .proto-note ul{margin:6px 0 0; padding-left:18px}
+  .proto-note li{margin:3px 0}
+
+  /* ===== 手机容器 ===== */
+  .device{
+    width:390px; height:844px; flex:0 0 auto; background:var(--surface); border-radius:34px;
+    border:8px solid #1b1f1c; overflow:hidden; position:relative;
+    box-shadow:0 18px 44px rgba(0,0,0,.18);
+  }
+  .screen{display:none; height:100%; flex-direction:column; background:var(--surface)}
+  .screen.on{display:flex}
+  .statusbar{
+    height:28px; flex:0 0 28px; display:flex; align-items:center; justify-content:space-between;
+    padding:0 20px; font-size:11.5px; font-weight:700; color:var(--on-surface); background:var(--surface);
+  }
+  .status-icons{font-size:10px; letter-spacing:1px; opacity:.8}
+  .appbar{
+    height:56px; flex:0 0 56px; display:flex; align-items:center; gap:4px; padding:0 8px 0 12px;
+    background:var(--surface); color:var(--on-surface);
+  }
+  .app-title{font-size:19px; font-weight:700; letter-spacing:-.01em; margin-left:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .iconbtn{
+    width:40px; height:40px; flex:0 0 40px; border:0; border-radius:50%; background:transparent; color:var(--on-surface-variant);
+    display:inline-flex; align-items:center; justify-content:center; cursor:pointer; padding:0;
+  }
+  .iconbtn:active{background:var(--surface-container)}
+  .iconbtn svg{width:22px; height:22px}
+  .iconbtn.small{width:34px; height:34px; flex-basis:34px}
+  .iconbtn.small svg{width:19px; height:19px}
+  .content{flex:1; overflow-y:auto; overflow-x:hidden; padding:6px 16px 28px; display:flex; flex-direction:column; gap:16px; scrollbar-width:thin}
+  .content::-webkit-scrollbar{width:4px}
+  .content::-webkit-scrollbar-thumb{background:#d5d9d5; border-radius:4px}
+
+  /* ===== 主卡 Hero（对齐现有 CallPulse） ===== */
+  .hero{
+    border-radius:var(--r-xl); padding:20px; color:#fff; box-shadow:0 4px 12px rgba(0,80,73,.22);
+    background:linear-gradient(135deg, var(--primary) 0%, var(--primary-container) 55%, var(--hero-end) 100%);
+  }
+  .hero-top{display:flex; align-items:center; justify-content:space-between; gap:8px}
+  .hero-title{font-size:15px; font-weight:700}
+  .hero-pill{font-size:11px; font-weight:600; padding:3px 9px; border-radius:999px; background:rgba(255,255,255,.2); white-space:nowrap}
+  .hero-num{display:flex; align-items:baseline; gap:6px; margin-top:4px}
+  .hero-num b{font-size:46px; line-height:1.1; letter-spacing:-.02em}
+  .hero-num span{font-size:13px; opacity:.92}
+  .hero-target{font-size:11.5px; opacity:.92; margin-top:8px}
+  .track{height:8px; border-radius:4px; background:rgba(255,255,255,.22); margin-top:5px; overflow:hidden}
+  .track > div{height:100%; border-radius:4px; background:#fff}
+  .hero-cells{display:flex; gap:12px; margin-top:16px}
+  .hero-cell{flex:1; border-radius:12px; background:rgba(255,255,255,.14); padding:11px 12px}
+  .hero-cell .hc-label{display:flex; align-items:center; gap:5px; font-size:11.5px; opacity:.94}
+  .hero-cell .hc-label svg{width:15px; height:15px}
+  .hero-cell b{display:block; font-size:22px; line-height:1.3; margin-top:3px}
+
+  /* ===== 通用卡片 ===== */
+  .card{background:var(--surface-low); border-radius:var(--r-xl); padding:16px}
+  .card-flat{background:var(--surface-lowest, #fff); border-radius:var(--r-lg); padding:16px; box-shadow:0 0 0 1px var(--surface-container)}
+  .scope-card{padding:16px; background:#fff; border-radius:var(--r-xl); box-shadow:0 1px 4px rgba(19,27,46,.08), 0 0 0 1px rgba(188,201,198,.35)}
+  .scope-head{display:flex; align-items:center; gap:10px}
+  .scope-icon{
+    width:38px; height:38px; flex:0 0 38px; border-radius:12px; background:var(--incoming-soft); color:var(--primary);
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+  .scope-icon svg{width:21px; height:21px}
+  .scope-head-text{flex:1; min-width:0}
+  .scope-title{font-size:15px; font-weight:700; color:var(--on-surface); line-height:1.35}
+  .scope-sub{font-size:11.5px; color:var(--on-surface-variant); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .scope-total-row{display:flex; align-items:baseline; gap:5px; margin-top:12px}
+  .scope-total{font-size:36px; font-weight:800; line-height:1.15; letter-spacing:-.02em; color:var(--on-surface); font-variant-numeric:tabular-nums}
+  .scope-unit{font-size:13px; color:var(--on-surface-variant)}
+  .scope-caption{font-size:11.5px; color:var(--on-surface-variant); margin-top:2px}
+  .scope-caption .auto{color:var(--primary); font-weight:600}
+  .scope-metrics{display:flex; gap:10px; margin-top:12px}
+  .mini-metric{flex:1; background:var(--surface-container); border-radius:12px; padding:10px 12px; min-width:0}
+  .mini-metric span{display:block; font-size:11px; color:var(--on-surface-variant)}
+  .mini-metric b{display:block; font-size:17px; line-height:1.35; color:var(--on-surface); font-variant-numeric:tabular-nums; white-space:nowrap}
+  .mini-metric b small{font-size:11.5px; font-weight:500; color:var(--on-surface-variant)}
+  .share-tile{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--surface-container)}
+  .share-tile .share-label{display:block; font-size:11px; color:var(--on-surface-variant)}
+  .share-tile .share-note{display:block; font-size:10.5px; color:var(--on-surface-variant); margin-top:1px; opacity:.9}
+  .share-tile .share-value{font-size:19px; font-weight:800; color:var(--on-surface); white-space:nowrap; font-variant-numeric:tabular-nums}
+  .share-tile .share-value small{font-size:11px; font-weight:500; color:var(--on-surface-variant); margin-left:2px}
+  .banner{
+    display:flex; align-items:flex-start; gap:6px; margin-top:10px; padding:8px 10px; border-radius:10px;
+    font-size:11.5px; line-height:1.5;
+  }
+  .banner svg{width:15px; height:15px; flex:0 0 15px; margin-top:1px}
+  .banner--warn{background:#FFF1E6; color:#7A3D00}
+  .banner--info{background:var(--surface-container); color:var(--on-surface-variant)}
+  .banner--offline{background:#FFF4D9; color:#6E4E00}
+  .banner b{font-weight:700}
+  .banner .name-line{display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+  .scope-foot{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid var(--surface-container)}
+  .scope-updated{font-size:11px; color:var(--on-surface-variant); white-space:nowrap}
+  .link-btn{border:0; background:transparent; color:var(--primary); font-size:12.5px; font-weight:700; padding:4px 0; cursor:pointer; white-space:nowrap}
+  .link-btn:active{opacity:.7}
+
+  /* ===== 状态 / 骨架 ===== */
+  .skl{border-radius:8px; background:linear-gradient(90deg,var(--surface-container) 25%,#f7f8ff 37%,var(--surface-container) 63%); background-size:400% 100%; animation:sh 1.2s infinite}
+  @keyframes sh{0%{background-position:100% 0}100%{background-position:0 0}}
+  .skl-line{height:13px; margin-top:10px}
+  .skl-big{height:34px; width:38%; margin-top:12px; border-radius:10px}
+  .skl-tiles{display:flex; gap:10px; margin-top:12px}
+  .skl-tiles .skl{flex:1; height:52px; border-radius:12px}
+  .loading-text{font-size:11.5px; color:var(--on-surface-variant); margin-top:12px; text-align:center}
+  .state-block{display:flex; flex-direction:column; align-items:center; text-align:center; gap:6px; padding:16px 6px 8px}
+  .state-sym{width:42px; height:42px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:var(--surface-container); color:var(--on-surface-variant); margin-bottom:2px}
+  .state-sym svg{width:21px; height:21px}
+  .state-sym.error{background:var(--error-soft); color:var(--error)}
+  .state-sym.warn{background:#FFF1E6; color:var(--secondary)}
+  .state-sym.lock{background:#EEF0FF; color:#4B4EA8}
+  .state-title{font-size:14.5px; font-weight:700; color:var(--on-surface)}
+  .state-desc{font-size:12px; color:var(--on-surface-variant); line-height:1.6; max-width:280px}
+  .state-actions{display:flex; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap; justify-content:center}
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:40px; padding:0 16px;
+    border-radius:999px; border:0; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap;
+  }
+  .btn-tonal{background:var(--surface-high); color:var(--on-surface)}
+  .btn-tonal:active{background:var(--surface-highest)}
+  .btn-primary{background:var(--primary); color:var(--on-primary)}
+  .btn-primary:active{background:var(--hero-end)}
+  .btn-text{background:transparent; color:var(--primary); min-height:36px; padding:0 10px}
+  .btn-block{width:100%; min-height:48px; font-size:14px}
+
+  /* ===== 今日自动上报卡 ===== */
+  .report-head{display:flex; align-items:center; gap:10px}
+  .report-icon{width:36px; height:36px; flex:0 0 36px; border-radius:10px; background:#E0F2F0; color:var(--primary); display:inline-flex; align-items:center; justify-content:center}
+  .report-icon svg{width:19px; height:19px}
+  .report-title{font-size:14.5px; font-weight:700; color:var(--on-surface); line-height:1.3}
+  .report-account{font-size:11.5px; color:var(--on-surface-variant); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .slot-row{display:flex; gap:8px; margin-top:14px}
+  .slot{flex:1; border-radius:12px; padding:8px 4px; text-align:center; background:var(--surface-high); color:var(--on-surface-variant)}
+  .slot b{display:block; font-size:12.5px; line-height:1.35}
+  .slot span{display:block; font-size:10.5px; opacity:.9; margin-top:1px}
+  .slot.done{background:var(--incoming-soft); color:var(--incoming)}
+  .slot.late{background:var(--secondary-soft); color:var(--secondary)}
+  .report-status{font-size:11.5px; color:var(--on-surface-variant); line-height:1.65; margin-top:12px; white-space:pre-line}
+  .report-actions{display:flex; justify-content:flex-end; margin-top:8px}
+  .text-btn{align-self:flex-end; border:0; background:transparent; color:var(--primary); font-size:13px; font-weight:600; padding:8px 4px; cursor:pointer}
+  .rule-note{font-size:11px; color:var(--on-surface-variant); text-align:center; line-height:1.6; margin:0; opacity:.82}
+
+  /* ===== 二级页：成员明细 ===== */
+  .detail-head{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 2px 0}
+  .detail-head h2{margin:0; font-size:17px; letter-spacing:-.01em}
+  .role-pill{font-size:10.5px; font-weight:700; padding:3px 8px; border-radius:999px; background:var(--incoming-soft); color:var(--primary); white-space:nowrap}
+  .summary-card{background:#fff; border-radius:var(--r-xl); padding:16px; box-shadow:0 1px 4px rgba(19,27,46,.08), 0 0 0 1px rgba(188,201,198,.35)}
+  .summary-top{display:flex; align-items:flex-start; justify-content:space-between; gap:8px}
+  .summary-label{font-size:11.5px; color:var(--on-surface-variant)}
+  .summary-value{font-size:32px; font-weight:800; line-height:1.2; letter-spacing:-.02em; font-variant-numeric:tabular-nums; margin-top:2px}
+  .summary-value small{font-size:13px; font-weight:500; color:var(--on-surface-variant); margin-left:2px}
+  .date-chip{font-size:11px; color:var(--on-surface-variant); background:var(--surface-low); border-radius:999px; padding:3px 9px; white-space:nowrap}
+  .summary-row{display:flex; gap:10px; margin-top:12px; flex-wrap:wrap}
+  .summary-kv{flex:1; min-width:120px; background:var(--surface-container); border-radius:12px; padding:9px 11px; font-size:11px; color:var(--on-surface-variant)}
+  .summary-kv b{display:block; font-size:15px; color:var(--on-surface); margin-top:2px; font-variant-numeric:tabular-nums}
+  .member-card{background:#fff; border-radius:var(--r-xl); padding:6px 16px 8px; box-shadow:0 1px 4px rgba(19,27,46,.08), 0 0 0 1px rgba(188,201,198,.35)}
+  .member-card-head{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 0 4px}
+  .member-card-head b{font-size:13.5px}
+  .member-card-head span{font-size:11px; color:var(--on-surface-variant)}
+  .member-row{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 0; border-top:1px solid var(--surface-container); min-height:56px}
+  .member-row:first-of-type{border-top:0}
+  .member-left{min-width:0}
+  .member-name{font-size:13.5px; font-weight:700; color:var(--on-surface); display:flex; align-items:center; gap:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .me-chip{font-size:9.5px; font-weight:700; padding:1px 6px; border-radius:999px; background:var(--incoming-soft); color:var(--primary)}
+  .member-sub{font-size:11px; color:var(--on-surface-variant); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .member-sub.member-share{color:var(--primary); font-weight:600}
+  .member-right{text-align:right; white-space:nowrap}
+  .member-num{font-size:19px; font-weight:800; color:var(--on-surface); font-variant-numeric:tabular-nums}
+  .member-unit{font-size:11px; color:var(--on-surface-variant); margin-left:2px}
+  .missing-badge{font-size:11px; font-weight:700; color:var(--secondary); background:var(--secondary-soft); padding:3px 8px; border-radius:999px}
+  .member-row.is-missing .member-name{color:var(--on-surface-variant); font-weight:600}
+
+  /* ===== 绑定引导页 ===== */
+  .step-title{font-size:15px; font-weight:700; margin:4px 0 0}
+  .setup-desc{font-size:12px; color:var(--on-surface-variant); line-height:1.7; margin:0}
+  .field{display:flex; flex-direction:column; gap:6px}
+  .field label{font-size:12px; font-weight:600; color:var(--on-surface-variant)}
+  .field input{
+    height:52px; border-radius:12px; border:1px solid var(--outline); background:#fff; padding:0 14px;
+    font-size:14px; color:var(--on-surface); outline:none;
+  }
+  .field input:focus{border-color:var(--primary); box-shadow:0 0 0 2px rgba(0,104,95,.12)}
+  .hint-card{background:var(--surface-low); border-radius:var(--r-lg); padding:12px 14px; font-size:12px; color:var(--on-surface-variant); line-height:1.65}
+  .hint-card b{color:var(--on-surface)}
+  .success-card{background:#fff; border-radius:var(--r-xl); padding:16px; box-shadow:0 1px 4px rgba(19,27,46,.08), 0 0 0 1px rgba(188,201,198,.35); display:flex; flex-direction:column; gap:6px}
+  .success-title{display:flex; align-items:center; gap:6px; font-size:14px; font-weight:700; color:var(--primary)}
+  .success-title svg{width:19px; height:19px}
+  .success-line{font-size:12px; color:var(--on-surface-variant)}
+  .success-card .btn{margin-top:10px}
+
+  .toast{
+    position:fixed; left:50%; bottom:38px; transform:translate(-50%,10px); z-index:60;
+    background:rgba(19,27,46,.92); color:#fff; padding:10px 18px; border-radius:999px; font-size:12.5px;
+    opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; max-width:80vw; text-align:center;
+  }
+  .toast.on{opacity:1; transform:translate(-50%,0)}
+
+  @media (max-width: 1100px){
+    .proto-note{display:none}
+  }
+  @media (max-width: 450px){
+    .stage{padding:12px 6px 32px}
+    .device{width:100%; max-width:390px; height:780px; border-width:5px; border-radius:28px}
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <b>原型 · CallPulse APK 按角色看门店/小组电话量与阿姨分享量</b>
+  <span class="toolbar-tag">示例数据</span>
+  <span class="sp"></span>
+  <label>屏幕
+    <select id="screenSelect" onchange="setScreen(this.value)">
+      <option value="main">主页面</option>
+      <option value="detail">成员明细</option>
+      <option value="bind">绑定引导</option>
+    </select>
+  </label>
+  <label>演示角色
+    <select id="roleSelect" onchange="setRole(this.value)">
+      <option value="operations">店长 · 李店长</option>
+      <option value="supervisor">主管 · 郑主管</option>
+      <option value="sales">个人 · 王芳</option>
+    </select>
+  </label>
+  <label>页面状态
+    <select id="stateSelect" onchange="setState(this.value)">
+      <option value="normal">正常态</option>
+      <option value="loading">加载中</option>
+      <option value="empty">空态</option>
+      <option value="error">错误态</option>
+      <option value="offline">离线缓存</option>
+      <option value="degraded">降级（未配门店/未挂组员）</option>
+      <option value="forbidden">无权限</option>
+    </select>
+  </label>
+</div>
+
+<div class="stage">
+  <div class="device" id="device">
+    <section class="screen on" data-screen="main" id="screenMain"></section>
+    <section class="screen" data-screen="detail" id="screenDetail"></section>
+    <section class="screen" data-screen="bind" id="screenBind"></section>
+  </div>
+
+  <aside class="proto-note">
+    <h3>评审提示</h3>
+    <p>• 主流程：<code>绑定引导</code> 点击「绑定设备」→「完成并开始自动上报」→ 主页面新卡片 →「查看成员明细」。</p>
+    <p>• 角色口径：<b>店长</b>看本店电话量，<b>主管</b>看自己+直属小组，<b>个人</b>不显示汇总卡片、首页保持现状。</p>
+    <p>• 电话量 = CallPulse 手机自动采集的真实通话数（非网页点击拨号「呼出量」）；同一成员跨时隙取最大值，不重复累计。</p>
+    <p>• 阿姨分享量 = 微信群分享上报按分享人归人后的当日汇总（与工作概览明细同源）；首页看合计，明细逐人展示。</p>
+    <p>• 状态覆盖：正常 / 加载中 / 空态 / 错误 / 离线缓存 / 降级（店长未分配门店、主管未挂组员）/ 无权限。</p>
+    <ul>
+      <li>顶栏可随时切换屏幕、角色、页面状态</li>
+      <li>刷新、重试、重新绑定、返回均有反馈</li>
+      <li>所有数字均为示例数据</li>
+    </ul>
+  </aside>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  /* ===================== 图标（内联 SVG） ===================== */
+  const I = {
+    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    store: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l1.6-5h12.8L20 10M5 10v9h14v-9M9 19v-5h6v5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    groups: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="17" cy="9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5M15 14.6c2.6.2 5 1.8 5 4.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3L12 4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M12 10v4M12 17.4v.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+    info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 11v6M12 7.6v.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+    cloud: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .8-7.9A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M4 20l16-16" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8 12.4l2.6 2.6L16 9.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    error: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.5v5.5M12 16.3v.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>',
+    send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5L20 4l-4.5 16-4.2-6.2L4 11.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M11.3 13.8L20 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+    callIn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5l3 .6 1.1 4-2 1.4a12 12 0 0 0 5 5l1.4-2 4 1.1.6 3c-.2 1.5-1.5 2.4-3 2.2C10.2 19.2 4.8 13.8 4.3 7.5c-.2-1.5.7-2.8 2.2-3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    more: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="18.5" r="1.6" fill="currentColor"/></svg>',
+  };
+
+  /* ===================== 示例数据 ===================== */
+  const ROLE = {
+    operations: {
+      key: 'operations',
+      label: '店长',
+      account: '李店长',
+      phone: '13800138001',
+      store: '人民路店',
+      hero: { outgoing: 12, incoming: 2, total: 14, target: 30, progress: 40 },
+      scope: { kind: 'store', title: '门店电话量', label: '人民路店' },
+      members: [
+        { name: '李店长', me: true, call: 12, incoming: 2, updated: '11:02', share: 0 },
+        { name: '王芳', call: 86, incoming: 9, updated: '18:05', share: 4 },
+        { name: '张敏', call: 72, incoming: 7, updated: '18:03', share: 3 },
+        { name: '刘洋', call: 65, incoming: 6, updated: '17:58', share: 2 },
+        { name: '陈静', call: 51, incoming: 5, updated: '17:40', share: 1 },
+        { name: '赵磊', call: 48, incoming: 4, updated: '16:22', share: 0 },
+        { name: '周婷', call: 39, incoming: 4, updated: '15:31', share: 2 },
+        { name: '吴桐', call: null, incoming: 0, updated: '', share: 1 },
+        { name: '孙悦', call: null, incoming: 0, updated: '', share: 0 },
+      ],
+    },
+    supervisor: {
+      key: 'supervisor',
+      label: '主管',
+      account: '郑主管',
+      phone: '13800138002',
+      store: '人民路店',
+      hero: { outgoing: 14, incoming: 2, total: 16, target: 30, progress: 47 },
+      scope: { kind: 'team', title: '小组电话量', label: '我的小组' },
+      members: [
+        { name: '郑主管', me: true, call: 14, incoming: 2, updated: '11:10', share: 1 },
+        { name: '王芳', call: 86, incoming: 9, updated: '18:05', share: 4 },
+        { name: '刘洋', call: 65, incoming: 6, updated: '17:58', share: 2 },
+        { name: '陈静', call: 51, incoming: 5, updated: '17:40', share: 1 },
+        { name: '周婷', call: 39, incoming: 4, updated: '15:31', share: 2 },
+        { name: '吴桐', call: null, incoming: 0, updated: '', share: 1 },
+      ],
+    },
+    sales: {
+      key: 'sales',
+      label: '个人',
+      account: '王芳',
+      phone: '13800138004',
+      store: '人民路店',
+      hero: { outgoing: 86, incoming: 9, total: 95, target: 50, progress: 100 },
+      scope: { kind: 'none', title: '', label: '' },
+      members: [],
+    },
+  };
+
+  let currentScreen = 'main';
+  let currentRole = 'operations';
+  let currentState = 'normal';
+  let bindDone = false;
+  let refreshTimer = null;
+  let toastTimer = null;
+
+  /* ===================== 工具 ===================== */
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('on'), 1900);
+  }
+
+  function statusBar() {
+    return '<div class="statusbar"><span>18:06</span><span class="status-icons">▂▄▆ 5G ▮▮▮</span></div>';
+  }
+
+  function appbarMain() {
+    return `
+      <header class="appbar">
+        <span class="app-title">今日通话统计</span>
+        <span class="sp"></span>
+        <button type="button" class="iconbtn" aria-label="帮助" onclick="toast('原型未展开帮助页面')">?</button>
+      </header>`;
+  }
+
+  function appbarDetail() {
+    const r = ROLE[currentRole];
+    const title = r.scope.kind === 'none' ? '成员明细' : r.scope.title;
+    return `
+      <div class="statusbar"><span>18:06</span><span class="status-icons">▂▄▆ 5G ▮▮▮</span></div>
+      <header class="appbar">
+        <button type="button" class="iconbtn" aria-label="返回" onclick="go('main')">${I.back}</button>
+        <span class="app-title">${title}</span>
+      </header>`;
+  }
+
+  function appbarBind() {
+    return `
+      <div class="statusbar"><span>18:06</span><span class="status-icons">▂▄▆ 5G ▮▮▮</span></div>
+      <header class="appbar">
+        <button type="button" class="iconbtn" aria-label="返回" onclick="go('main')">${I.back}</button>
+        <span class="app-title">开启今日通话自动上报</span>
+      </header>`;
+  }
+
+  /* ===================== 主页面 ===================== */
+  function heroHtml(r) {
+    const h = r.hero;
+    return `
+      <section class="hero">
+        <div class="hero-top">
+          <span class="hero-title">今日外呼累计</span>
+          <span class="hero-pill">已更新至 12月19日</span>
+        </div>
+        <div class="hero-num"><b>${h.outgoing}</b><span>次外呼</span></div>
+        <div class="hero-target">目标: ${h.outgoing} / ${h.target}</div>
+        <div class="track"><div style="width:${h.progress}%"></div></div>
+        <div class="hero-cells">
+          <div class="hero-cell">
+            <span class="hc-label">${I.callIn} 来电</span>
+            <b>${h.incoming}</b>
+          </div>
+          <div class="hero-cell">
+            <span class="hc-label">今日合计</span>
+            <b>${h.total}</b>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  function computeStats(role, state) {
+    if (state === 'empty') {
+      const rows = role.members.map((m) => ({ ...m, call: null, incoming: 0, updated: '', share: 0 }));
+      return {
+        total: 0, incoming: 0, totalShare: 0, staff: role.members.length, reportedCount: 0,
+        missing: role.members.map((m) => m.name), rows, isEmpty: true,
+      };
+    }
+    let members = role.members;
+    if (state === 'degraded' && role.key === 'supervisor') {
+      members = [role.members[0]];
+    }
+    const reported = members.filter((m) => m.call != null).sort((a, b) => b.call - a.call);
+    const missingRows = members.filter((m) => m.call == null);
+    const rows = [...reported, ...missingRows];
+    return {
+      total: reported.reduce((s, m) => s + m.call, 0),
+      incoming: reported.reduce((s, m) => s + (m.incoming || 0), 0),
+      totalShare: members.reduce((s, m) => s + (m.share || 0), 0),
+      staff: members.length,
+      reportedCount: reported.length,
+      missing: missingRows.map((m) => m.name),
+      rows,
+      isEmpty: false,
+    };
+  }
+
+  function scopeHeader(r) {
+    const icon = r.scope.kind === 'store' ? I.store : I.groups;
+    return `
+      <div class="scope-head">
+        <span class="scope-icon">${icon}</span>
+        <div class="scope-head-text">
+          <div class="scope-title">${r.scope.title}</div>
+          <div class="scope-sub">${r.scope.label} · 今日</div>
+        </div>
+        <button type="button" class="iconbtn small" aria-label="刷新电话量" onclick="simulateRefresh()">${I.refresh}</button>
+      </div>`;
+  }
+
+  function scopeCardHtml(r, state) {
+    if (r.scope.kind === 'none') return '';
+
+    if (state === 'forbidden') {
+      return `
+        <section class="scope-card">
+          ${scopeHeader(r)}
+          <div class="state-block">
+            <span class="state-sym lock">${I.lock}</span>
+            <span class="state-title">无权限查看门店 / 小组电话量</span>
+            <span class="state-desc">当前账号没有门店或小组范围的查看权限（仅店长、主管可见）。后端会按绑定账号角色返回范围，前端不自行放宽。</span>
+            <div class="state-actions">
+              <button type="button" class="btn btn-tonal" onclick="setState('normal')">回到正常态</button>
+            </div>
+          </div>
+        </section>`;
+    }
+
+    if (r.key === 'operations' && state === 'degraded') {
+      return `
+        <section class="scope-card">
+          ${scopeHeader(r)}
+          <div class="state-block">
+            <span class="state-sym warn">${I.warn}</span>
+            <span class="state-title">当前账号未分配门店</span>
+            <span class="state-desc">暂时无法查看门店电话量。请联系管理员在「用户管理」中分配门店后再刷新。</span>
+            <div class="state-actions">
+              <button type="button" class="btn btn-tonal" onclick="simulateRefresh()">刷新</button>
+            </div>
+          </div>
+        </section>`;
+    }
+
+    if (state === 'loading') {
+      return `
+        <section class="scope-card">
+          ${scopeHeader(r)}
+          <div class="skl skl-big"></div>
+          <div class="skl skl-line" style="width:62%"></div>
+          <div class="skl-tiles"><div class="skl"></div><div class="skl"></div></div>
+          <div class="loading-text">正在加载今日电话量…</div>
+        </section>`;
+    }
+
+    if (state === 'error') {
+      return `
+        <section class="scope-card">
+          ${scopeHeader(r)}
+          <div class="state-block">
+            <span class="state-sym error">${I.error}</span>
+            <span class="state-title">今日电话量加载失败</span>
+            <span class="state-desc">网络异常或服务暂时不可用，请检查网络后重试；原有自动上报与个人统计不受影响。</span>
+            <div class="state-actions">
+              <button type="button" class="btn btn-primary" onclick="simulateRefresh()">重试</button>
+              <button type="button" class="btn btn-text" onclick="go('bind')">重新绑定</button>
+            </div>
+          </div>
+        </section>`;
+    }
+
+    // normal / empty / offline / degraded(supervisor)
+    const stats = computeStats(r, state);
+    const isOffline = state === 'offline';
+    const degradedTeam = r.key === 'supervisor' && state === 'degraded';
+    let banners = '';
+    if (isOffline) {
+      banners += `<div class="banner banner--offline">${I.cloud}<span>离线 · 显示上次数据（更新于 17:42）</span></div>`;
+    }
+    if (state === 'empty') {
+      banners += `<div class="banner banner--warn">${I.warn}<span>今天还没有人上报（${stats.staff} 人）</span></div>`;
+    } else if (stats.missing.length) {
+      banners += `<div class="banner banner--warn">${I.warn}<span><b>${stats.missing.length} 人未上报：</b><span class="name-line">${stats.missing.join('、')}</span></span></div>`;
+    }
+    if (degradedTeam) {
+      banners += `<div class="banner banner--info">${I.info}<span>还没有小组成员，当前仅显示你自己的数据（请联系管理员设置「归属主管」）。</span></div>`;
+    }
+    return `
+      <section class="scope-card">
+        ${scopeHeader(r)}
+        <div class="scope-total-row">
+          <span class="scope-total">${stats.total}</span>
+          <span class="scope-unit">通</span>
+        </div>
+        <div class="scope-caption">今日电话量合计 · <span class="auto">手机自动采集</span></div>
+        <div class="scope-metrics">
+          <div class="mini-metric"><span>来电合计</span><b>${stats.incoming}</b></div>
+          <div class="mini-metric"><span>已上报</span><b>${stats.reportedCount}<small> / ${stats.staff} 人</small></b></div>
+        </div>
+        <div class="share-tile">
+          <div>
+            <span class="share-label">阿姨分享量合计</span>
+            <span class="share-note">微信群分享上报 · 按分享人归人</span>
+          </div>
+          <b class="share-value">${stats.totalShare}<small>个</small></b>
+        </div>
+        ${banners}
+        <div class="scope-foot">
+          <span class="scope-updated">更新于 ${isOffline ? '17:42' : '18:06'}</span>
+          <button type="button" class="link-btn" onclick="go('detail')">查看成员明细 →</button>
+        </div>
+      </section>`;
+  }
+
+  function reportCardHtml(r) {
+    const shortPhone = `${r.phone.slice(0, 3)}****${r.phone.slice(-4)}`;
+    const account = r.scope.kind === 'none'
+      ? `已绑定：${r.account} · ${shortPhone}`
+      : `已绑定：${r.account} · ${r.store} · ${shortPhone}`;
+    return `
+      <section class="card">
+        <div class="report-head">
+          <span class="report-icon">${I.send}</span>
+          <div style="min-width:0">
+            <div class="report-title">今日自动上报</div>
+            <div class="report-account">${account}</div>
+          </div>
+        </div>
+        <div class="slot-row">
+          <div class="slot done"><b>11:00</b><span>已上传</span></div>
+          <div class="slot done"><b>15:00</b><span>已上传</span></div>
+          <div class="slot late"><b>18:00</b><span>待补报</span></div>
+        </div>
+        <div class="report-status">已启用：每天 11:00、15:00、18:00 自动上报（共 3 个节点）
+上次上报：2026-12-19，外呼 ${r.hero.outgoing} 次</div>
+        <div class="report-actions">
+          <button type="button" class="btn btn-tonal" onclick="toast('已开始重新上报（示例演示）')">重新上报</button>
+        </div>
+      </section>`;
+  }
+
+  function renderMain() {
+    const el = document.getElementById('screenMain');
+    const r = ROLE[currentRole];
+    el.innerHTML = `
+      ${statusBar()}
+      ${appbarMain()}
+      <div class="content">
+        ${heroHtml(r)}
+        ${scopeCardHtml(r, currentState)}
+        ${reportCardHtml(r)}
+        <button type="button" class="text-btn" onclick="toast('本机统计页面保持现状（示例演示）')">本机统计（周/月）</button>
+        <p class="rule-note">仅上传今日数据 · 固定统计规则：过滤少于 7 位短号、5 分钟内同号去重</p>
+      </div>`;
+  }
+
+  /* ===================== 二级页：成员明细 ===================== */
+  function renderDetail() {
+    const el = document.getElementById('screenDetail');
+    const r = ROLE[currentRole];
+    el.innerHTML = `
+      ${appbarDetail()}
+      <div class="content">
+        ${detailContentHtml(r, currentState)}
+      </div>`;
+  }
+
+  function forbiddenDetailHtml(message) {
+    return `
+      <section class="summary-card">
+        <div class="state-block">
+          <span class="state-sym lock">${I.lock}</span>
+          <span class="state-title">无权限查看门店 / 小组电话量</span>
+          <span class="state-desc">${message}</span>
+          <div class="state-actions">
+            <button type="button" class="btn btn-tonal" onclick="go('main')">返回首页</button>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  function detailContentHtml(r, state) {
+    if (r.scope.kind === 'none' || state === 'forbidden') {
+      return forbiddenDetailHtml(r.scope.kind === 'none'
+        ? '当前绑定账号是个人角色，不展示他人的门店 / 小组电话量。'
+        : '当前账号没有门店或小组范围的查看权限（仅店长、主管可见）。');
+    }
+
+    if (r.key === 'operations' && state === 'degraded') {
+      return `
+        <section class="summary-card">
+          <div class="state-block">
+            <span class="state-sym warn">${I.warn}</span>
+            <span class="state-title">当前账号未分配门店</span>
+            <span class="state-desc">暂时无法查看门店电话量。请联系管理员在「用户管理」中分配门店后再刷新。</span>
+            <div class="state-actions">
+              <button type="button" class="btn btn-tonal" onclick="simulateRefresh()">刷新</button>
+            </div>
+          </div>
+        </section>`;
+    }
+
+    if (state === 'loading') {
+      return `
+        <div class="detail-head"><h2>${r.scope.title}</h2><span class="role-pill">${r.label}可见</span></div>
+        <section class="summary-card">
+          <div class="skl skl-big"></div>
+          <div class="skl skl-line" style="width:56%"></div>
+          <div class="skl-tiles"><div class="skl"></div><div class="skl"></div></div>
+          <div class="loading-text">正在加载成员明细…</div>
+        </section>
+        <section class="member-card">
+          <div class="member-card-head"><b>成员明细</b><span>加载中</span></div>
+          <div class="skl skl-line" style="width:82%; margin:12px 0"></div>
+          <div class="skl skl-line" style="width:74%; margin:0 0 12px"></div>
+          <div class="skl skl-line" style="width:88%; margin:0 0 14px"></div>
+        </section>`;
+    }
+
+    if (state === 'error') {
+      return `
+        <div class="detail-head"><h2>${r.scope.title}</h2><span class="role-pill">${r.label}可见</span></div>
+        <section class="summary-card">
+          <div class="state-block">
+            <span class="state-sym error">${I.error}</span>
+            <span class="state-title">成员明细加载失败</span>
+            <span class="state-desc">网络异常或服务暂时不可用，请检查网络后重试；原有自动上报与个人统计不受影响。</span>
+            <div class="state-actions">
+              <button type="button" class="btn btn-primary" onclick="simulateRefresh()">重试</button>
+              <button type="button" class="btn btn-text" onclick="go('bind')">重新绑定</button>
+            </div>
+          </div>
+        </section>`;
+    }
+
+    const stats = computeStats(r, state);
+    const isOffline = state === 'offline';
+    const degradedTeam = r.key === 'supervisor' && state === 'degraded';
+    let banners = '';
+    if (isOffline) {
+      banners += `<div class="banner banner--offline">${I.cloud}<span>离线 · 显示上次数据（更新于 17:42）</span></div>`;
+    }
+    if (state === 'empty') {
+      banners += `<div class="banner banner--warn">${I.warn}<span>今天还没有人上报（${stats.staff} 人）</span></div>`;
+    } else if (stats.missing.length) {
+      banners += `<div class="banner banner--warn">${I.warn}<span><b>${stats.missing.length} 人未上报：</b><span class="name-line">${stats.missing.join('、')}</span></span></div>`;
+    }
+    if (degradedTeam) {
+      banners += `<div class="banner banner--info">${I.info}<span>还没有小组成员，当前仅显示你自己的数据（请联系管理员设置「归属主管」）。</span></div>`;
+    }
+
+    const rows = stats.rows.map((m) => {
+      const missing = m.call == null;
+      return `
+        <div class="member-row ${missing ? 'is-missing' : ''}">
+          <div class="member-left">
+            <div class="member-name">${m.name}${m.me ? '<span class="me-chip">我</span>' : ''}</div>
+            <div class="member-sub">${missing ? '打开 CallPulse 后自动上报' : `来电 ${m.incoming || 0} · 更新 ${m.updated}`}</div>
+            <div class="member-sub member-share">阿姨分享 ${m.share || 0} 个</div>
+          </div>
+          <div class="member-right">${missing
+            ? '<span class="missing-badge">未上报</span>'
+            : `<span class="member-num">${m.call}</span><span class="member-unit">通</span>`}</div>
+        </div>`;
+    }).join('');
+
+    return `
+      <div class="detail-head">
+        <h2>${r.scope.label}</h2>
+        <span class="role-pill">${r.label}可见</span>
+      </div>
+      <section class="summary-card">
+        <div class="summary-top">
+          <div>
+            <div class="summary-label">今日电话量合计</div>
+            <div class="summary-value">${stats.total}<small>通</small></div>
+          </div>
+          <button type="button" class="iconbtn small" aria-label="刷新成员明细" onclick="simulateRefresh()">${I.refresh}</button>
+        </div>
+        <div class="summary-row">
+          <div class="summary-kv">来电合计<b>${stats.incoming} 通</b></div>
+          <div class="summary-kv">已上报<b>${stats.reportedCount} / ${stats.staff} 人</b></div>
+        </div>
+        <div class="share-tile">
+          <div>
+            <span class="share-label">阿姨分享量合计</span>
+            <span class="share-note">微信群分享上报 · 按分享人归人</span>
+          </div>
+          <b class="share-value">${stats.totalShare}<small>个</small></b>
+        </div>
+        ${banners}
+        <div class="scope-updated" style="margin-top:10px">更新于 ${isOffline ? '17:42' : '18:06'} · 日期 2026-12-19</div>
+      </section>
+      <section class="member-card">
+        <div class="member-card-head">
+          <b>成员明细（${stats.staff} 人）</b>
+          <span>按电话量排序</span>
+        </div>
+        ${rows}
+      </section>
+      <p class="rule-note">口径：电话量为手机 CallPulse 自动采集的今日累计通话数，同一成员跨时隙取最大值不重复累计，微信自报不算电话已上报；阿姨分享量来自微信群分享上报，按分享人归人后汇总，未匹配到员工的记录不计入个人明细。</p>`;
+  }
+
+  /* ===================== 绑定引导页 ===================== */
+  function renderBind() {
+    const el = document.getElementById('screenBind');
+    const r = ROLE[currentRole];
+    el.innerHTML = `
+      ${appbarBind()}
+      <div class="content">
+        <div class="step-title">1 绑定工作手机号</div>
+        <p class="setup-desc">输入工作手机号与工作账号密码绑定设备；绑定后按账号角色展示电话量：店长可见本店，主管可见小组，个人保持现有首页。</p>
+        <div class="field">
+          <label for="bindPhone">工作手机号</label>
+          <input id="bindPhone" type="tel" value="${r.phone}">
+        </div>
+        <div class="field">
+          <label for="bindPassword">工作账号密码</label>
+          <input id="bindPassword" type="password" value="demo123456">
+        </div>
+        ${bindDone
+          ? `<div class="success-card">
+               <div class="success-title">${I.check} 绑定成功，账号已关联</div>
+               <div class="success-line">账号：${r.account}（${r.label}）</div>
+               <div class="success-line">门店：${r.store}</div>
+               <button type="button" class="btn btn-primary btn-block" onclick="finishBind()">完成并开始自动上报</button>
+             </div>`
+          : `<button type="button" class="btn btn-primary btn-block" onclick="handleBind()">绑定设备</button>`}
+        <div class="hint-card">
+          <b>当前演示身份：</b>${r.account} · ${r.label}${r.scope.kind === 'none'
+            ? '（个人账号：首页不显示门店 / 小组汇总卡片）'
+            : `（绑定成功后首页出现「${r.scope.title}」卡片）`}
+        </div>
+        <p class="rule-note">仅绑定 / 换绑时校验密码，不保存密码；绑定成功后本机只保存设备凭证与账号展示信息。换绑会清空上一账号的电话量缓存。</p>
+      </div>`;
+  }
+
+  /* ===================== 交互 ===================== */
+  function render() {
+    document.querySelectorAll('.screen').forEach((s) => {
+      s.classList.toggle('on', s.dataset.screen === currentScreen);
+    });
+    document.getElementById('screenSelect').value = currentScreen;
+    document.getElementById('roleSelect').value = currentRole;
+    document.getElementById('stateSelect').value = currentState;
+    renderMain();
+    renderDetail();
+    renderBind();
+  }
+
+  function go(screen) {
+    currentScreen = screen;
+    render();
+  }
+
+  function setScreen(screen) {
+    currentScreen = screen;
+    render();
+  }
+
+  function setRole(role) {
+    if (!ROLE[role]) return;
+    currentRole = role;
+    bindDone = false;
+    clearTimeout(refreshTimer);
+    if (currentState === 'loading') currentState = 'normal';
+    render();
+  }
+
+  function setState(state) {
+    currentState = state;
+    clearTimeout(refreshTimer);
+    render();
+  }
+
+  function simulateRefresh() {
+    currentState = 'loading';
+    render();
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      currentState = 'normal';
+      render();
+      toast('已刷新（示例数据）');
+    }, 650);
+  }
+
+  function handleBind() {
+    bindDone = true;
+    render();
+    toast('绑定成功（示例）');
+  }
+
+  function finishBind() {
+    bindDone = false;
+    currentScreen = 'main';
+    currentState = 'normal';
+    render();
+    toast('设置完成，自动上报已开启');
+  }
+
+  render();
+</script>
+</body>
+</html>

@@ -19,11 +19,16 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.example.callcounter.data.model.ScopeOverview
 import com.example.callcounter.databinding.ActivityMainBinding
 import com.example.callcounter.databinding.DialogTargetBinding
 import com.example.callcounter.databinding.ItemUploadSlotBinding
+import com.example.callcounter.databinding.ViewScopeVolumeCardBinding
 import com.example.callcounter.di.AppContainer
 import com.example.callcounter.domain.ReportSlots
+import com.example.callcounter.domain.ScopeCardKind
+import com.example.callcounter.domain.ScopeNotice
+import com.example.callcounter.domain.ScopeVolumePolicy
 import com.example.callcounter.domain.SetupGuideMode
 import com.example.callcounter.domain.SetupGuidePolicy
 import com.example.callcounter.domain.SetupState
@@ -33,6 +38,7 @@ import com.example.callcounter.ui.celebration.CelebrationOverlay
 import com.example.callcounter.ui.main.MainUiEvent
 import com.example.callcounter.ui.main.MainUiState
 import com.example.callcounter.ui.main.MainViewModel
+import com.example.callcounter.ui.main.ScopeOverviewUiState
 import com.example.callcounter.util.DeviceSettingsHelper
 import com.example.callcounter.util.NotificationHelper
 import com.example.callcounter.util.PrefsHelper
@@ -60,7 +66,8 @@ class MainActivity : AppCompatActivity() {
     private val viewModel: MainViewModel by viewModels {
         MainViewModel.factory(
             repository = container.statsRepository,
-            settingsStore = container.settingsStore
+            settingsStore = container.settingsStore,
+            overviewRepository = container.scopeOverviewRepository
         )
     }
 
@@ -121,6 +128,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         refreshStats()
         updateReportCard()
+        viewModel.refreshScopeOverview()
         if (prefs.reportEnabled && prefs.hasDeviceBinding()) {
             ReportScheduler.schedule(this)
             maybeCatchUpToday()
@@ -200,6 +208,16 @@ class MainActivity : AppCompatActivity() {
         binding.reportCard.root.setOnClickListener { openSetupGuide() }
         binding.reportCard.btnSetup.setOnClickListener { openSetupGuide() }
         binding.reportCard.btnReupload.setOnClickListener { reuploadNow() }
+        binding.scopeCard.btnScopeRefresh.setOnClickListener {
+            viewModel.refreshScopeOverview(force = true)
+        }
+        binding.scopeCard.btnScopeRetry.setOnClickListener {
+            viewModel.refreshScopeOverview(force = true)
+        }
+        binding.scopeCard.btnScopeRebind.setOnClickListener { openSetupGuide() }
+        binding.scopeCard.btnScopeDetail.setOnClickListener {
+            startActivity(Intent(this, ScopeVolumeActivity::class.java))
+        }
     }
 
     private fun reuploadNow() {
@@ -269,6 +287,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvIncomingCount.text = state.summary.incoming.toString()
         binding.tvTotalCount.text = state.summary.total.toString()
         binding.tvStatus.text = statusText(state)
+        renderScopeCard(state.scopeOverview)
 
         val isDayMode = state.mode == StatsViewMode.DAY
         binding.progressTarget.isVisible = isDayMode
@@ -293,6 +312,138 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun renderScopeCard(state: ScopeOverviewUiState) {
+        val card = binding.scopeCard
+        card.cardScopeVolume.isVisible = state.visible
+        if (!state.visible) return
+
+        val data = state.data
+        val role = data?.role?.takeIf { it.isNotBlank() } ?: prefs.boundRole
+        val kind = ScopeVolumePolicy.cardKind(role)
+        card.ivScopeIcon.setImageResource(
+            if (kind == ScopeCardKind.TEAM) R.drawable.ic_groups else R.drawable.ic_store
+        )
+        card.tvScopeTitle.setText(
+            if (kind == ScopeCardKind.TEAM) {
+                R.string.scope_card_team_title
+            } else {
+                R.string.scope_card_store_title
+            }
+        )
+        val scopeLabel = when {
+            kind == ScopeCardKind.TEAM -> getString(R.string.scope_card_team_label)
+            !data?.scopeLabel.isNullOrBlank() -> data!!.scopeLabel
+            else -> prefs.boundStoreName
+        }
+        card.tvScopeSubtitle.text = getString(R.string.scope_card_subtitle, scopeLabel)
+
+        card.progressScope.isVisible = state.loading
+        card.tvScopeStateTitle.isVisible = false
+        card.tvScopeStateDesc.isVisible = false
+        card.layoutScopeBody.isVisible = false
+        card.layoutScopeActions.isVisible = false
+        card.btnScopeRetry.isVisible = false
+        card.btnScopeRebind.isVisible = false
+        card.tvScopeMissing.isVisible = false
+        card.btnScopeDetail.isVisible = false
+
+        if (data != null) {
+            renderScopeData(card, state, data, role)
+            return
+        }
+        if (state.loading) {
+            card.tvScopeStateTitle.setText(R.string.scope_loading)
+            card.tvScopeStateTitle.isVisible = true
+            return
+        }
+        card.progressScope.isVisible = false
+        card.tvScopeStateTitle.setText(R.string.scope_error_title)
+        card.tvScopeStateTitle.isVisible = true
+        card.tvScopeStateDesc.text = if (
+            state.errorCode.isBlank() || state.errorCode == "NETWORK_ERROR"
+        ) {
+            getString(R.string.scope_error_desc)
+        } else {
+            state.error.ifBlank { getString(R.string.scope_error_desc) }
+        }
+        card.tvScopeStateDesc.isVisible = true
+        card.layoutScopeActions.isVisible = true
+        card.btnScopeRetry.isVisible = true
+        card.btnScopeRetry.setText(R.string.scope_action_retry)
+        card.btnScopeRebind.isVisible = true
+    }
+
+    private fun renderScopeData(
+        card: ViewScopeVolumeCardBinding,
+        state: ScopeOverviewUiState,
+        data: ScopeOverview,
+        role: String
+    ) {
+        if (ScopeVolumePolicy.isNoStoreDegrade(role, data.scopeKind)) {
+            card.progressScope.isVisible = false
+            card.tvScopeStateTitle.setText(R.string.scope_no_store_title)
+            card.tvScopeStateTitle.isVisible = true
+            card.tvScopeStateDesc.setText(R.string.scope_no_store_desc)
+            card.tvScopeStateDesc.isVisible = true
+            card.layoutScopeActions.isVisible = true
+            card.btnScopeRetry.isVisible = true
+            card.btnScopeRetry.setText(R.string.scope_action_refresh)
+            card.btnScopeRebind.isVisible = false
+            return
+        }
+        card.layoutScopeBody.isVisible = true
+        card.tvScopeTotal.text = data.totalCallOutgoing.toString()
+        card.tvScopeIncoming.text = data.totalCallIncoming.toString()
+        card.tvScopeReported.text = getString(
+            R.string.scope_reported_value,
+            data.reportedTotal,
+            data.staffTotal
+        )
+        card.tvScopeShares.text = getString(R.string.scope_shares_value, data.totalAuntShare)
+        val updated = formatClock(data.fetchedAtMillis)
+        card.tvScopeUpdated.text = if (state.stale) {
+            getString(R.string.scope_offline_banner, updated)
+        } else {
+            getString(R.string.scope_updated_at, updated)
+        }
+
+        val notice = ScopeVolumePolicy.noticeOf(data.noticeCode)
+        val noticeText = when {
+            notice == ScopeNotice.NO_TEAM_MEMBERS -> getString(R.string.scope_no_team_desc)
+            data.reportedTotal == 0 && data.staffTotal > 0 ->
+                getString(R.string.scope_missing_line_empty, data.staffTotal)
+            data.missingTotal > 0 && data.missingNames.isNotEmpty() -> {
+                val preview = ScopeVolumePolicy.namePreview(data.missingNames, 3)
+                val names = if (data.missingNames.size > 3) {
+                    preview + getString(R.string.scope_missing_etc)
+                } else {
+                    preview
+                }
+                getString(R.string.scope_missing_line, data.missingTotal, names)
+            }
+            else -> null
+        }
+        if (noticeText != null) {
+            card.tvScopeMissing.text = noticeText
+            card.tvScopeMissing.setTextColor(
+                getColor(
+                    if (notice == ScopeNotice.NO_TEAM_MEMBERS || state.stale) {
+                        R.color.on_surface_variant
+                    } else {
+                        R.color.secondary
+                    }
+                )
+            )
+            card.tvScopeMissing.isVisible = true
+        }
+        card.btnScopeDetail.isVisible = true
+    }
+
+    private fun formatClock(millis: Long): String {
+        if (millis <= 0L) return "—"
+        return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
     }
 
     private fun statusText(state: MainUiState): String = when {

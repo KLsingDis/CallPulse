@@ -47,6 +47,10 @@
             android:name=".LocalStatsActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ScopeVolumeActivity"
+            android:exported="false" />
+
         <receiver
             android:name=".receiver.ReportAlarmReceiver"
             android:exported="false" />

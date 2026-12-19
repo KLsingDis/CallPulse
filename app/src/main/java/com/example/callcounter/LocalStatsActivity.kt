@@ -28,7 +28,8 @@ class LocalStatsActivity : AppCompatActivity() {
     private val viewModel: MainViewModel by viewModels {
         MainViewModel.factory(
             repository = container.statsRepository,
-            settingsStore = container.settingsStore
+            settingsStore = container.settingsStore,
+            overviewRepository = container.scopeOverviewRepository
         )
     }
 

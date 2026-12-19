@@ -70,6 +70,169 @@ class ReportClientTest {
     }
 
     @Test
+    fun `parseBindResponse parses role fields and keeps old server compatible`() {
+        val withRole = ReportClient.parseBindResponse(
+            200,
+            """
+            {
+              "success": true,
+              "account": {
+                "username": "13800138001",
+                "display_name": "李店长",
+                "store_name": "人民路店",
+                "role": "operations",
+                "role_label": "店长"
+              },
+              "config": { "slots": ["11:00", "15:00", "18:00"] }
+            }
+            """.trimIndent()
+        )
+        assertTrue(withRole.success)
+        assertTrue(withRole.role == "operations")
+        assertTrue(withRole.roleLabel == "店长")
+
+        val oldServer = ReportClient.parseBindResponse(
+            200,
+            """{"success":true,"account":{"username":"13800138000","display_name":"张三"},"config":{}}"""
+        )
+        assertTrue(oldServer.success)
+        assertTrue(oldServer.role.isEmpty())
+        assertTrue(oldServer.roleLabel.isEmpty())
+    }
+
+    @Test
+    fun `parseScopeOverviewResponse parses store summary and members`() {
+        val result = ReportClient.parseScopeOverviewResponse(
+            200,
+            """
+            {
+              "success": true,
+              "date": "2026-12-19",
+              "role": "operations",
+              "role_label": "店长",
+              "scope": {
+                "kind": "store",
+                "label": "人民路店",
+                "member_count": 3,
+                "notice_code": ""
+              },
+              "summary": {
+                "total_call_outgoing": 98,
+                "total_call_incoming": 11,
+                "total_aunt_share": 13,
+                "staff_total": 3,
+                "reported_total": 2,
+                "missing_total": 1
+              },
+              "members": [
+                {
+                  "display_name": "王芳",
+                  "is_me": false,
+                  "call_outgoing": 86,
+                  "call_incoming": 9,
+                  "reported": true,
+                  "updated_at": "2026-12-19 18:05",
+                  "aunt_share_count": 4
+                },
+                {
+                  "display_name": "孙悦",
+                  "is_me": false,
+                  "call_outgoing": 0,
+                  "call_incoming": 0,
+                  "reported": false,
+                  "updated_at": "",
+                  "aunt_share_count": 1
+                }
+              ],
+              "missing_names": ["孙悦"],
+              "server_time": "2026-12-19 18:06:12"
+            }
+            """.trimIndent()
+        )
+        assertTrue(result.success)
+        val overview = result.overview
+        assertTrue(overview != null)
+        assertTrue(overview!!.date == "2026-12-19")
+        assertTrue(overview.role == "operations")
+        assertTrue(overview.scopeKind == "store")
+        assertTrue(overview.scopeLabel == "人民路店")
+        assertTrue(overview.totalCallOutgoing == 98)
+        assertTrue(overview.totalCallIncoming == 11)
+        assertTrue(overview.totalAuntShare == 13)
+        assertTrue(overview.staffTotal == 3)
+        assertTrue(overview.reportedTotal == 2)
+        assertTrue(overview.missingTotal == 1)
+        assertTrue(overview.missingNames == listOf("孙悦"))
+        assertTrue(overview.members.size == 2)
+        assertTrue(overview.members[0].displayName == "王芳")
+        assertTrue(overview.members[0].reported)
+        assertTrue(overview.members[0].callOutgoing == 86)
+        assertTrue(overview.members[0].auntShareCount == 4)
+        assertTrue(!overview.members[1].reported)
+        assertTrue(overview.members[1].auntShareCount == 1)
+        assertTrue(result.rawResponse.isNotBlank())
+    }
+
+    @Test
+    fun `parseScopeOverviewResponse defaults share fields for older server`() {
+        val result = ReportClient.parseScopeOverviewResponse(
+            200,
+            """
+            {
+              "success": true,
+              "date": "2026-12-19",
+              "role": "operations",
+              "role_label": "店长",
+              "scope": { "kind": "store", "label": "A店", "member_count": 1, "notice_code": "" },
+              "summary": {
+                "total_call_outgoing": 10,
+                "total_call_incoming": 1,
+                "staff_total": 1,
+                "reported_total": 1,
+                "missing_total": 0
+              },
+              "members": [
+                {
+                  "display_name": "张三",
+                  "is_me": true,
+                  "call_outgoing": 10,
+                  "call_incoming": 1,
+                  "reported": true,
+                  "updated_at": "2026-12-19 18:00"
+                }
+              ],
+              "missing_names": []
+            }
+            """.trimIndent()
+        )
+        assertTrue(result.success)
+        assertTrue(result.overview?.totalAuntShare == 0)
+        assertTrue(result.overview?.members?.first()?.auntShareCount == 0)
+    }
+
+    @Test
+    fun `parseScopeOverviewResponse maps token and account errors`() {
+        val invalid = ReportClient.parseScopeOverviewResponse(
+            401,
+            """{"success":false,"code":"DEVICE_TOKEN_INVALID","error":"设备凭证无效或已吊销，请重新绑定"}"""
+        )
+        assertFalse(invalid.success)
+        assertTrue(invalid.code == "DEVICE_TOKEN_INVALID")
+        assertTrue(invalid.message.contains("重新绑定"))
+
+        val disabled = ReportClient.parseScopeOverviewResponse(
+            403,
+            """{"success":false,"code":"ACCOUNT_DISABLED","error":"账号已停用，请联系管理员"}"""
+        )
+        assertFalse(disabled.success)
+        assertTrue(disabled.code == "ACCOUNT_DISABLED")
+
+        val badJson = ReportClient.parseScopeOverviewResponse(200, "not-json")
+        assertFalse(badJson.success)
+        assertTrue(badJson.code == "INVALID_RESPONSE")
+    }
+
+    @Test
     fun `parseBindResponse surfaces phone unbound error`() {
         val result = ReportClient.parseBindResponse(
             404,

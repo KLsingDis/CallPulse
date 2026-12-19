@@ -260,3 +260,61 @@ python -m pytest tests/test_callpulse_integration.py tests/test_activity_report.
 - 绑定：正常手机号、未关联、停用账号、格式非法、手机号在 `username` 精确匹配。
 - 今日上报：今天成功；昨天/未来 400 `DATE_NOT_TODAY`；非法 slot 400；重复 slot 覆盖不累加；多 slot 取最大值；API Key 缺失/错误 scope 401/403。
 - App：`SetupGuidePolicy` 首次安装/更新/已配置分流；`TodayOnlyPolicy` 跨日丢弃；旧 pending 清理；`ReportClient` 错误码映射；闹钟取消旧节点。
+
+## 7. 角色电话量 / 阿姨分享量（APK 设备态概览，2026-12-19）
+
+### 7.1 目标与角色范围
+
+- 店长 `operations`：本店（`user_stores` 并集、回落 `users.store_id`；多店显示「N 个门店」）；未分配门店降级 `scope.kind=self` + `notice_code=NO_STORE`，不返回门店数据。
+- 主管 `supervisor`：自己 + 直属主管是自己的启用成员（`users.supervisor_id`）；没有直属成员时 `scope.kind=team`、`member_count=1`、`notice_code=NO_TEAM_MEMBERS`，只返回本人。
+- 个人 `sales` / 管理员 `admin` / 运营 `ops_staff`：`scope.kind=self`，`summary` 全 0、`members=[]`，APK 不显示汇总卡。
+- 身份只由设备令牌解析的绑定账号决定，`/overview` 不接受客户端传 `phone / role / scope`。
+
+### 7.2 SaaS 接口
+
+- `POST /api/v1/callpulse/bind`、`GET /api/v1/callpulse/config` 的 `account` 增加 `role`、`role_label`（增量字段，旧 APK 忽略）。
+- 新增 `GET /api/v1/callpulse/overview`（设备令牌：`Authorization: Bearer` 或 `X-Device-Token`）；无 `date` 参数取服务端 `date.today()`；可选 `date=YYYY-MM-DD` 非法时 400 `DATE_INVALID`。
+- 成功响应：
+
+```json
+{
+  "success": true,
+  "date": "2026-12-19",
+  "role": "operations",
+  "role_label": "店长",
+  "scope": {"kind": "store", "label": "人民路店", "member_count": 9, "notice_code": ""},
+  "summary": {
+    "total_call_outgoing": 373,
+    "total_call_incoming": 37,
+    "total_aunt_share": 13,
+    "staff_total": 9,
+    "reported_total": 7,
+    "missing_total": 2
+  },
+  "members": [
+    {
+      "display_name": "王芳", "is_me": false,
+      "call_outgoing": 86, "call_incoming": 9,
+      "reported": true, "updated_at": "2026-12-19 18:05",
+      "aunt_share_count": 4
+    }
+  ],
+  "missing_names": ["吴桐", "孙悦"],
+  "server_time": "2026-12-19 18:06:12"
+}
+```
+
+- 口径：电话量/来电 = 范围内启用成员 `daily_activity_reports.call_pulse_outgoing/incoming` 求和（同成员跨时隙已取 max，不相加）；`reported=true` 判定 = `call_pulse_slots` 非空（仅微信自报不算已报电话）。阿姨分享量 = `wechat_share_reports.share_count` 按 `operator_username` → `operator` username → 唯一 `display_name` 归人（`core/metric_stats.share_counts_for_day`）：门店视图按分享记录 `store_id` 过滤（本店 ids），主管组传 `store_ids=None` 后只取范围内成员 username；未归人记录不摊给个人不计入合计；成员无电话行但有分享仍展示。
+- 只返回 `display_name`、`is_me`、计数与时间，不返回 username / 手机号；错误：401 `DEVICE_TOKEN_MISSING` / `DEVICE_TOKEN_INVALID`、403 `ACCOUNT_DISABLED`、400 `DATE_INVALID`。
+- SaaS 代码：`core/callpulse_overview.py`、`routes/activity.py`、`core/permissions.py`（新增 `activity.view_team` = admin/主管，`activity.view_store` 语义不变）；测试 `tests/test_callpulse_overview.py`。不改数据库表、无迁移。
+
+### 7.3 APK 实现
+
+- 网络/模型：`net/ReportClient.kt` 的 `BindResult` 增加 `role/roleLabel`；新增 `fetchScopeOverview(deviceToken)` 与 `parseScopeOverviewResponse`、`ScopeOverviewResult`；`data/model/ScopeOverview.kt` 保存 `totalAuntShare`、`auntShareCount` 等（新增字段默认 0，兼容旧服务端）。
+- 存储与仓库：`PrefsHelper` 增加 `boundRole / boundRoleLabel` 与当日概览缓存（`overviewCacheDate/Json/FetchedAt`）；`resetUploadStateAfterBind()` 清空角色与缓存；`ScopeOverviewRepository`（接口 + `DefaultScopeOverviewRepository`）先读今日缓存再调 `/overview` 回写；`AppContainer` 注入。
+- 状态：`MainUiState.scopeOverview: ScopeOverviewUiState(visible, loading, data, stale, error, errorCode)`；`MainViewModel.refreshScopeOverview(force)` 对个人/管理账号不发请求、旧绑定设备 `boundRole` 为空时请求一次由服务端返回角色、前台 60 秒冷却、手动刷新 `force=true`、无缓存失败显示错误、有今日缓存失败保留并标 `stale=true`、换绑清缓存后丢弃内存旧数据。`domain/ScopeVolumePolicy.kt` 判定卡片角色、`notice_code` 与店长未分配门店降级。
+- 首页：`activity_main.xml` 在 Hero 主卡与上报卡之间 `<include>` `view_scope_volume_card.xml`（默认 gone）；店长/主管显示「门店电话量 / 小组电话量」卡片：今日电话量合计、来电合计、已上报 x/y、阿姨分享量合计、漏报名单、更新时间、刷新、查看成员明细；个人保持 gone。
+- 二级页：`ScopeVolumeActivity` + `activity_scope_volume.xml` + `item_scope_member.xml`：摘要卡（电话量、来电、已上报、阿姨分享量、提示、更新时间、刷新）+ 逐人列表（姓名/我、电话量、来电与更新/未上报、阿姨分享 N 个）；状态覆盖加载/空/错（重试+重新绑定）/离线/降级/无权限；`AndroidManifest.xml` 注册非导出 Activity。
+- 其他接线：`SetupGuideActivity` 绑定成功保存角色；`ReportWorker.refreshConfigIfNeeded` 同步最新角色；`MainActivity.onResume` 调 `refreshScopeOverview()`；`LocalStatsActivity` / `ScopeVolumeActivity` 共用 factory 注入的 `scopeOverviewRepository`。
+- 测试：`ReportClientTest`（角色字段、overview 解析含阿姨分享、旧服务端缺字段默认 0、错误码）、`domain/ScopeVolumePolicyTest`、`ui/main/MainViewModelOverviewTest`（店长加载、个人不发请求、旧绑定发现角色、缓存失败 stale、无缓存错误、60 秒冷却、换绑丢弃旧数据、未绑定清空）。
+- 验证命令：`.\gradlew.bat :app:testDebugUnitTest :app:ktlintCheck :app:lintDebug :app:assembleDebug`；SaaS `python -m pytest tests/test_callpulse_overview.py tests/test_callpulse_integration.py tests/test_activity_report.py tests/test_user_capabilities.py -q` 及全量 `python -m pytest tests/ -q`。

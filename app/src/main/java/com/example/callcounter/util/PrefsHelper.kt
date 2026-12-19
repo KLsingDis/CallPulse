@@ -44,6 +44,11 @@ class PrefsHelper(context: Context) {
         private const val KEY_BOUND_USERNAME = "bound_username"
         private const val KEY_BOUND_DISPLAY_NAME = "bound_display_name"
         private const val KEY_BOUND_STORE_NAME = "bound_store_name"
+        private const val KEY_BOUND_ROLE = "bound_role"
+        private const val KEY_BOUND_ROLE_LABEL = "bound_role_label"
+        private const val KEY_OVERVIEW_CACHE_DATE = "scope_overview_cache_date"
+        private const val KEY_OVERVIEW_CACHE_JSON = "scope_overview_cache_json"
+        private const val KEY_OVERVIEW_CACHE_AT = "scope_overview_cache_at"
         private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
         private const val KEY_SLOT_SUCCESS_PREFIX = "slot_success_"
 
@@ -179,6 +184,43 @@ class PrefsHelper(context: Context) {
         get() = prefs.getString(KEY_BOUND_STORE_NAME, "") ?: ""
         set(value) = prefs.edit().putString(KEY_BOUND_STORE_NAME, value).apply()
 
+    /** 绑定账号角色（operations=店长 / supervisor=主管，其余不展示汇总卡）。 */
+    var boundRole: String
+        get() = prefs.getString(KEY_BOUND_ROLE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_BOUND_ROLE, value).apply()
+
+    var boundRoleLabel: String
+        get() = prefs.getString(KEY_BOUND_ROLE_LABEL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_BOUND_ROLE_LABEL, value).apply()
+
+    var overviewCacheDate: String
+        get() = prefs.getString(KEY_OVERVIEW_CACHE_DATE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_OVERVIEW_CACHE_DATE, value).apply()
+
+    var overviewCacheJson: String
+        get() = prefs.getString(KEY_OVERVIEW_CACHE_JSON, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_OVERVIEW_CACHE_JSON, value).apply()
+
+    var overviewCacheFetchedAt: Long
+        get() = prefs.getLong(KEY_OVERVIEW_CACHE_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_OVERVIEW_CACHE_AT, value).apply()
+
+    fun saveOverviewCache(date: String, rawJson: String, fetchedAt: Long) {
+        prefs.edit()
+            .putString(KEY_OVERVIEW_CACHE_DATE, date)
+            .putString(KEY_OVERVIEW_CACHE_JSON, rawJson)
+            .putLong(KEY_OVERVIEW_CACHE_AT, fetchedAt)
+            .apply()
+    }
+
+    fun clearOverviewCache() {
+        prefs.edit()
+            .remove(KEY_OVERVIEW_CACHE_DATE)
+            .remove(KEY_OVERVIEW_CACHE_JSON)
+            .remove(KEY_OVERVIEW_CACHE_AT)
+            .apply()
+    }
+
     var lastSeenVersionCode: Int
         get() = prefs.getInt(KEY_LAST_SEEN_VERSION_CODE, 0)
         set(value) = prefs.edit().putInt(KEY_LAST_SEEN_VERSION_CODE, value).apply()
@@ -235,12 +277,17 @@ class PrefsHelper(context: Context) {
         this.onlyWorkHours = onlyWorkHours
     }
 
-    /** 重新绑定账号时清空旧账号当日上报进度与待发队列。 */
+    /** 重新绑定账号时清空旧账号当日上报进度、待发队列与角色电话量缓存。 */
     fun resetUploadStateAfterBind() {
         val edits = prefs.edit()
             .remove(KEY_PENDING_REPORTS)
             .remove(KEY_LAST_REPORT_STATUS)
             .remove(KEY_LAST_REPORT_CODE)
+            .remove(KEY_BOUND_ROLE)
+            .remove(KEY_BOUND_ROLE_LABEL)
+            .remove(KEY_OVERVIEW_CACHE_DATE)
+            .remove(KEY_OVERVIEW_CACHE_JSON)
+            .remove(KEY_OVERVIEW_CACHE_AT)
         prefs.all.keys
             .filter { it.startsWith(KEY_SLOT_SUCCESS_PREFIX) }
             .forEach { edits.remove(it) }

@@ -229,6 +229,10 @@
             </com.google.android.material.card.MaterialCardView>
 
             <include
+                android:id="@+id/scopeCard"
+                layout="@layout/view_scope_volume_card" />
+
+            <include
                 android:id="@+id/reportCard"
                 layout="@layout/view_report_card" />
 

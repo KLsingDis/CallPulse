@@ -131,6 +131,8 @@ class SetupGuideActivity : AppCompatActivity() {
             prefs.boundUsername = result.username.ifBlank { phone }
             prefs.boundDisplayName = result.displayName.ifBlank { result.username }
             prefs.boundStoreName = result.storeName
+            prefs.boundRole = result.role
+            prefs.boundRoleLabel = result.roleLabel
             prefs.deviceToken = result.deviceToken
             binding.etPassword.setText("")
             prefs.applyUploadConfig(

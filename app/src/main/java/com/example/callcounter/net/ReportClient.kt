@@ -2,6 +2,9 @@ package com.example.callcounter.net
 
 import com.example.callcounter.BuildConfig
 import com.example.callcounter.data.model.ReportPayload
+import com.example.callcounter.data.model.ScopeOverview
+import com.example.callcounter.data.model.ScopeOverviewMember
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -25,7 +28,17 @@ data class BindResult(
     val workEnd: String = "",
     val onlyWorkHours: Boolean = true,
     /** SaaS 下发设备级凭证后返回；旧服务端为空时回退应用 key 兼容。 */
-    val deviceToken: String = ""
+    val deviceToken: String = "",
+    val role: String = "",
+    val roleLabel: String = ""
+)
+
+data class ScopeOverviewResult(
+    val success: Boolean,
+    val message: String = "",
+    val code: String = "",
+    val overview: ScopeOverview? = null,
+    val rawResponse: String = ""
 )
 
 object ReportClient {
@@ -61,6 +74,18 @@ object ReportClient {
         }
         val response = getRaw("$base/api/v1/callpulse/config", deviceToken)
         return parseBindResponse(response.code, response.body, response.error)
+    }
+
+    fun fetchScopeOverview(
+        deviceToken: String,
+        baseUrl: String = BuildConfig.SAAS_BASE_URL
+    ): ScopeOverviewResult {
+        val base = normalizeBase(baseUrl)
+        if (base.isEmpty() || deviceToken.isBlank()) {
+            return ScopeOverviewResult(false, "设备绑定已失效，请重新绑定", "DEVICE_TOKEN_MISSING")
+        }
+        val response = getRaw("$base/api/v1/callpulse/overview", deviceToken)
+        return parseScopeOverviewResponse(response.code, response.body, response.error)
     }
 
     fun sendTodayReport(
@@ -216,7 +241,86 @@ object ReportClient {
             workStart = config.optString("work_start"),
             workEnd = config.optString("work_end"),
             onlyWorkHours = config.optBoolean("only_work_hours", true),
-            deviceToken = json.optString("device_token")
+            deviceToken = json.optString("device_token"),
+            role = account.optString("role"),
+            roleLabel = account.optString("role_label")
+        )
+    }
+
+    internal fun parseScopeOverviewResponse(
+        code: Int,
+        response: String,
+        transportError: String = ""
+    ): ScopeOverviewResult {
+        if (transportError.isNotEmpty()) {
+            return ScopeOverviewResult(false, transportError, "NETWORK_ERROR")
+        }
+        val json = runCatching { JSONObject(response) }.getOrNull()
+            ?: return ScopeOverviewResult(
+                false,
+                if (code == 0) "网络错误" else "服务端返回异常",
+                "INVALID_RESPONSE"
+            )
+        if (code !in 200..299 || !json.optBoolean("success", false)) {
+            return ScopeOverviewResult(
+                success = false,
+                message = extractErrorMessage(json, code),
+                code = json.optString("code")
+            )
+        }
+        val scope = json.optJSONObject("scope")
+        val summary = json.optJSONObject("summary")
+        if (scope == null || summary == null) {
+            return ScopeOverviewResult(false, "服务端返回异常", "INVALID_RESPONSE")
+        }
+        val missingNames = mutableListOf<String>()
+        json.optJSONArray("missing_names")?.let { array ->
+            for (index in 0 until array.length()) {
+                val name = array.optString(index).trim()
+                if (name.isNotEmpty()) missingNames.add(name)
+            }
+        }
+        val members = mutableListOf<ScopeOverviewMember>()
+        json.optJSONArray("members")?.let { array: JSONArray ->
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val name = item.optString("display_name").trim()
+                if (name.isEmpty()) continue
+                members.add(
+                    ScopeOverviewMember(
+                        displayName = name,
+                        isMe = item.optBoolean("is_me", false),
+                        callOutgoing = item.optInt("call_outgoing", 0),
+                        callIncoming = item.optInt("call_incoming", 0),
+                        reported = item.optBoolean("reported", false),
+                        updatedAt = item.optString("updated_at"),
+                        auntShareCount = item.optInt("aunt_share_count", 0)
+                    )
+                )
+            }
+        }
+        val overview = ScopeOverview(
+            date = json.optString("date"),
+            role = json.optString("role"),
+            roleLabel = json.optString("role_label"),
+            scopeKind = scope.optString("kind"),
+            scopeLabel = scope.optString("label"),
+            memberCount = scope.optInt("member_count", 0),
+            noticeCode = scope.optString("notice_code"),
+            totalCallOutgoing = summary.optInt("total_call_outgoing", 0),
+            totalCallIncoming = summary.optInt("total_call_incoming", 0),
+            totalAuntShare = summary.optInt("total_aunt_share", 0),
+            staffTotal = summary.optInt("staff_total", 0),
+            reportedTotal = summary.optInt("reported_total", 0),
+            missingTotal = summary.optInt("missing_total", 0),
+            missingNames = missingNames,
+            members = members,
+            serverTime = json.optString("server_time")
+        )
+        return ScopeOverviewResult(
+            success = true,
+            overview = overview,
+            rawResponse = response
         )
     }
 

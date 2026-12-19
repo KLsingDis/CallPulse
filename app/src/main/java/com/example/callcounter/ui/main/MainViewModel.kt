@@ -7,8 +7,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.callcounter.data.prefs.SettingsStore
 import com.example.callcounter.data.prefs.UserSettings
+import com.example.callcounter.data.repo.NoOpScopeOverviewRepository
+import com.example.callcounter.data.repo.ScopeOverviewOutcome
+import com.example.callcounter.data.repo.ScopeOverviewRepository
 import com.example.callcounter.data.repo.StatsRepository
 import com.example.callcounter.domain.CallLogRules
+import com.example.callcounter.domain.ScopeCardKind
+import com.example.callcounter.domain.ScopeVolumePolicy
 import com.example.callcounter.domain.StatsViewMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -25,7 +30,8 @@ import java.time.LocalDate
 class MainViewModel(
     private val repository: StatsRepository,
     private val settingsStore: SettingsStore,
-    private val clock: Clock = Clock.systemDefaultZone()
+    private val clock: Clock = Clock.systemDefaultZone(),
+    private val overviewRepository: ScopeOverviewRepository = NoOpScopeOverviewRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MainUiState(settings = settingsStore.settings))
@@ -35,9 +41,148 @@ class MainViewModel(
     val events: Flow<MainUiEvent> = _events.receiveAsFlow()
 
     private var refreshJob: Job? = null
+    private var overviewJob: Job? = null
+    private var lastOverviewAttemptMs = 0L
 
     init {
         ensureDailyReset()
+    }
+
+    /**
+     * 刷新角色电话量卡片（店长本店 / 主管小组）。
+     * - 个人/管理账号（角色已知非店长主管）直接隐藏，不发请求；
+     * - 旧绑定设备 boundRole 为空时也请求一次 /overview，由服务端返回角色，无需重新绑定；
+     * - 前台 onResume 走 60 秒冷却；手动刷新 / 重试传 force=true；
+     * - 请求失败时保留当日缓存并标 stale，不把旧数据伪装成最新。
+     */
+    fun refreshScopeOverview(force: Boolean = false) {
+        if (!overviewRepository.isBound()) {
+            _state.update { it.copy(scopeOverview = ScopeOverviewUiState()) }
+            return
+        }
+        val role = overviewRepository.boundRole()
+        val knownKind = ScopeVolumePolicy.cardKind(role)
+        if (role.isNotBlank() && knownKind == ScopeCardKind.NONE) {
+            _state.update { it.copy(scopeOverview = ScopeOverviewUiState(visible = false)) }
+            return
+        }
+        val today = todayString()
+        val cachedNow = if (knownKind != ScopeCardKind.NONE) {
+            overviewRepository.loadCached(today)
+        } else {
+            null
+        }
+        // 换绑会清空磁盘缓存：内存里残留的旧账号数据不能继续当今日数据展示，
+        // 同时绕过 60 秒冷却立即拉新账号的 /overview。
+        val droppedStaleMemory = knownKind != ScopeCardKind.NONE &&
+            cachedNow == null && _state.value.scopeOverview.data != null
+        if (droppedStaleMemory) {
+            _state.update {
+                it.copy(
+                    scopeOverview = it.scopeOverview.copy(
+                        data = null,
+                        stale = false,
+                        error = "",
+                        errorCode = ""
+                    )
+                )
+            }
+        }
+        val now = clock.millis()
+        val hasWarmData = cachedNow != null || _state.value.scopeOverview.data != null
+        val cooling = lastOverviewAttemptMs > 0L &&
+            now - lastOverviewAttemptMs < OVERVIEW_COOLDOWN_MS &&
+            hasWarmData
+        if (!force && cooling && !droppedStaleMemory) return
+        lastOverviewAttemptMs = now
+
+        overviewJob?.cancel()
+        overviewJob = viewModelScope.launch {
+            val cached = cachedNow
+            if (knownKind != ScopeCardKind.NONE) {
+                _state.update { state ->
+                    state.copy(
+                        scopeOverview = state.scopeOverview.copy(
+                            visible = true,
+                            loading = true,
+                            data = cached?.overview ?: state.scopeOverview.data,
+                            stale = false,
+                            error = "",
+                            errorCode = ""
+                        )
+                    )
+                }
+            } else {
+                _state.update { it.copy(scopeOverview = it.scopeOverview.copy(loading = true)) }
+            }
+
+            val outcome = runCatching {
+                overviewRepository.fetch(today)
+            }.getOrElse { error ->
+                ScopeOverviewOutcome(
+                    success = false,
+                    message = error.message ?: "加载失败",
+                    code = "NETWORK_ERROR",
+                    role = overviewRepository.boundRole()
+                )
+            }
+            val effectiveRole = outcome.role.ifBlank { overviewRepository.boundRole() }
+            val visible = ScopeVolumePolicy.cardKind(effectiveRole) != ScopeCardKind.NONE
+            val snapshot = outcome.snapshot
+            if (outcome.success && snapshot != null && visible) {
+                _state.update {
+                    it.copy(
+                        scopeOverview = ScopeOverviewUiState(
+                            visible = true,
+                            loading = false,
+                            data = snapshot.overview,
+                            stale = false,
+                            error = "",
+                            errorCode = ""
+                        )
+                    )
+                }
+                return@launch
+            }
+            if (outcome.success && !visible) {
+                _state.update { it.copy(scopeOverview = ScopeOverviewUiState(visible = false)) }
+                return@launch
+            }
+
+            val current = _state.value.scopeOverview
+            when {
+                !visible && !current.visible -> {
+                    _state.update {
+                        it.copy(scopeOverview = ScopeOverviewUiState(visible = false, loading = false))
+                    }
+                }
+                current.data != null -> {
+                    _state.update {
+                        it.copy(
+                            scopeOverview = current.copy(
+                                visible = true,
+                                loading = false,
+                                stale = true,
+                                error = "",
+                                errorCode = ""
+                            )
+                        )
+                    }
+                }
+                else -> {
+                    _state.update {
+                        it.copy(
+                            scopeOverview = ScopeOverviewUiState(
+                                visible = true,
+                                loading = false,
+                                error = outcome.message.ifBlank { "加载失败" },
+                                errorCode = outcome.code
+                            )
+                        )
+                    }
+                }
+            }
+        }
     }
 
     fun selectMode(mode: StatsViewMode) {
@@ -100,6 +245,14 @@ class MainViewModel(
         val today = todayString()
         if (settingsStore.lastDate != today) {
             settingsStore.resetDaily(today)
+            lastOverviewAttemptMs = 0L
+            _state.update { state ->
+                if (state.scopeOverview.data == null) {
+                    state
+                } else {
+                    state.copy(scopeOverview = ScopeOverviewUiState())
+                }
+            }
         }
     }
 
@@ -127,11 +280,20 @@ class MainViewModel(
     )
 
     companion object {
+        private const val OVERVIEW_COOLDOWN_MS = 60_000L
+
         fun factory(
             repository: StatsRepository,
-            settingsStore: SettingsStore
+            settingsStore: SettingsStore,
+            overviewRepository: ScopeOverviewRepository = NoOpScopeOverviewRepository
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { MainViewModel(repository, settingsStore) }
+            initializer {
+                MainViewModel(
+                    repository = repository,
+                    settingsStore = settingsStore,
+                    overviewRepository = overviewRepository
+                )
+            }
         }
     }
 }
