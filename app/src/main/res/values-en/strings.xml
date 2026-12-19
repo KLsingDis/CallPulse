@@ -160,6 +160,7 @@
     <string name="setup_collapse">Collapse</string>
     <string name="report_status_read_failed">Failed to read call log; this slot was not uploaded. Check permission and retry.</string>
     <string name="report_status_config_refreshed">Upload config refreshed; will retry with the new slots.</string>
+    <string name="report_status_waiting_slot">No upload slot is due yet; nothing to upload.</string>
     <string name="report_status_last_with_code">Last upload: %1$s (%2$s)</string>
     <string name="setup_password_hint">Work account password (used only for binding; not stored)</string>
     <string name="setup_password_required">Enter work phone number and account password</string>

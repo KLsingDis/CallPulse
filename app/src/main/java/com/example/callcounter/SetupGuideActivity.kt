@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import com.example.callcounter.databinding.ActivitySetupGuideBinding
 import com.example.callcounter.domain.PhoneNumber
 import com.example.callcounter.net.ReportClient
+import com.example.callcounter.util.DeviceIdentity
 import com.example.callcounter.util.DeviceSettingsHelper
 import com.example.callcounter.util.PrefsHelper
 import com.example.callcounter.work.ReportScheduler
@@ -299,10 +300,7 @@ class SetupGuideActivity : AppCompatActivity() {
         Manifest.permission.READ_CALL_LOG
     ) == PackageManager.PERMISSION_GRANTED
 
-    private fun deviceId(): String = Settings.Secure.getString(
-        contentResolver,
-        Settings.Secure.ANDROID_ID
-    ) ?: ""
+    private fun deviceId(): String = DeviceIdentity.resolve(this)
 
     private fun appVersion(): String = try {
         packageManager.getPackageInfo(packageName, 0).versionName ?: ""

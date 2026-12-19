@@ -295,11 +295,16 @@ class PrefsHelper(context: Context) {
     }
 
     fun markSlotSuccess(slot: String, date: String) {
-        prefs.edit().putString(KEY_SLOT_SUCCESS_PREFIX + slot, date).apply()
+        // 带时间戳的新格式：升级后会自然作废旧版仅存日期的完成标记。
+        // 旧版曾把未来时隙提前标成今日完成，导致真正到点时被跳过；新版本
+        // 首次运行会把这些旧标记视为未完成并按最新已到点节点补报一次。
+        prefs.edit()
+            .putString(KEY_SLOT_SUCCESS_PREFIX + slot, "$date|${System.currentTimeMillis()}")
+            .apply()
     }
 
     fun isSlotDoneToday(slot: String, today: String): Boolean =
-        (prefs.getString(KEY_SLOT_SUCCESS_PREFIX + slot, "") ?: "") == today
+        (prefs.getString(KEY_SLOT_SUCCESS_PREFIX + slot, "") ?: "").startsWith("$today|")
 
     /**
      * 清理非今天的待补发记录，返回被清理的条数。

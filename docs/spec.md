@@ -93,10 +93,11 @@ CallPulse (Android)
 处理规则：
 
 1. `date != 服务端今天` → 400 `DATE_NOT_TODAY`，不写任何记录。
-2. `slot` 不在服务端配置的 slots 内 → 400 `SLOT_INVALID`。
+2. `slot` 不在服务端配置的 slots 内，或时隙尚未到点（允许 60 秒时钟容差）→ 400 `SLOT_INVALID`；防止旧版调度把未来时隙提前写入并标记完成。
 3. 复用 `sync_call_pulse` 的写入语义：按 `(username, biz_date)` upsert；`call_pulse_slots[slot] = {outgoing, incoming}`；`call_pulse_outgoing/incoming` 取所有 slot 的最大值（禁止相加）。
 4. 不修改 `self_wechat_*` 等自报字段。
 5. 记 `log_usage("call_pulse_sync", ...)` 审计日志；不返回其他用户数据。
+6. `POST /api/v1/callpulse/bind` 校验 `device_id` 非全零/占位值；同一 `device_id` 换绑任意账号时吊销该设备上所有旧活跃令牌，保证一台手机只对应一个活跃上报账号。
 
 成功响应：
 
@@ -196,7 +197,7 @@ CallPulse (Android)
 
 | 层级 | 实现 | 失败时行为 |
 | --- | --- | --- |
-| L1 主引擎 | 每个节点一个 24h `PeriodicWorkRequest`：唯一名 `callpulse_periodic:<slot>`、`ExistingPeriodicWorkPolicy.UPDATE`、`NetworkType.CONNECTED`、指数退避、inputData 带 slot、初始延迟到下一节点 | 系统重启/App 更新后由 WorkManager 持久恢复；弱网按退避重试 |
+| L1 主引擎 | 每个节点一个 24h `PeriodicWorkRequest`：唯一名 `callpulse_periodic:<slot>`、`ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE`、`NetworkType.CONNECTED`、指数退避、inputData 带 slot、初始延迟到下一节点 | 系统重启/App 更新后由 WorkManager 持久恢复；弱网按退避重试 |
 | L2 准时加速 | 已授予精确闹钟权限时，为每个节点注册 `setExactAndAllowWhileIdle`；未授权时降级为 `setAndAllowWhileIdle`（不再强制弹授权） | 未授权不阻塞绑定/完成，上传交给 L1/W3 自愈 |
 | L3 系统事件自愈 | `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` / `TIME_SET` / `TIMEZONE_CHANGED` 调 `ReportScheduler.schedule()` 重排；App `onResume` 检查今日已过节点与本地成功记录，缺哪个节点就立即补报哪个（只用今日累计，按最近未完成节点 slot） | 重启/更新/被清理/用户打开 App 后自动恢复 |
 | L4 容错 | 仅当日 pending；同日最多 3 次指数退避重试；跨零点丢弃；同 slot 重复上报服务端覆盖（幂等），服务端各 slot 取最大值 | 不补历史，不重复累加 |
@@ -207,12 +208,14 @@ CallPulse (Android)
 - `ReportSlots.DEFAULT_SLOTS = "11:00,15:00,18:00"`；真实节点来自绑定接口 `config.slots`（最多 3 个，服务端可调整）。
 - `ReportScheduler.schedule()`：
   1. 取消旧节点闹钟与旧 `callpulse_periodic:*` Work；取消遗留 `callpulse_daily_fallback`。
-  2. 为每个 slot 入队 24h PeriodicWork（初始延迟到下一个该时刻，`ExistingPeriodicWorkPolicy.UPDATE`）。
+  2. 为每个 slot 入队 24h PeriodicWork（初始延迟到下一个该时刻，`ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE`；不能用 UPDATE，WorkManager 2.9 会保留旧 `lastEnqueueTime`/`periodCount`，导致“旧入队时间 + 新延迟”立即触发未来时隙并逐日漂移）。
   3. `canScheduleExactAlarms()` 为 true 时用 `setExactAndAllowWhileIdle`，否则用 `setAndAllowWhileIdle`。
   4. 记录 `scheduledSlots` 供下次取消。
 - `ReportAlarmReceiver` 收到 slot 后调用 `ReportWorker.enqueueAutomatic(context, slot)`（一次性任务，唯一名 `callpulse_daily_report:<slot>`，`REPLACE`），同时重排次日闹钟。
-- `ReportWorker` 内记录每个 slot 成功日期/时间（`last_success_<slot>=YYYY-MM-DD`），供前台自愈判断今日缺失节点；同一 slot 重复触发直接跳过或幂等覆盖，不重复计数。
-- 首页「重新上报」走手动一次性任务（唯一名 `callpulse_daily_report`，`manual=true`）：`slot` 不能为空，由 `TodayOnlyPolicy.slotForManualReport` 取当前时刻之前最近的已到点节点，尚未到任何节点时回退首个节点；手动上报即使该节点今日已完成也要真正发送，但未到点的节点不记为今日已完成。
+- `ReportWorker` 内记录每个 slot 成功日期/时间（`<date>|<epochMillis>` 新格式；旧版仅存日期的标记升级后自动作废并按最新已到点节点补报一次），供前台自愈判断今日缺失节点；同一 slot 重复触发直接跳过或幂等覆盖，不重复计数。
+- 任何自动请求时隙都必须先通过 `ReportRunPolicy.eligibleRequestedSlot`（在配置内且 `<= 当前时刻`）；未到点的时隙不得发送，也不得写入今日完成标记。`latestMissingSlot` 只补“当前最新已到点节点”，较晚节点已完成时不回头补更早节点。
+- 首页「重新上报」走手动一次性任务（唯一名 `callpulse_daily_report`，`manual=true`）：`slot` 不能为空，由 `TodayOnlyPolicy.slotForManualReport` 取当前时刻之前最近的已到点节点；尚未到任何节点时返回空并提示等待，不发送未来时隙。手动上报即使该节点今日已完成也要真正发送，但未到点的节点不记为今日已完成。
+- 设备标识统一走 `DeviceIdentity.resolve()`：`ANDROID_ID` 为空/全零/长度异常时回退为本地持久化随机 UUID，避免多台设备共用 `0000000000000000` 触发串号或令牌互相吊销。
 - 首页观察上报进度只订阅一次性任务 tag `callpulse_report_oneshot`，不把长期 `ENQUEUED` 的周期任务当成正在上报（否则按钮会一直置灰、状态卡在「正在上报」）。
 - 精确闹钟缺失时不阻止引导完成；小米自启动/省电无法程序检测，提供「去系统设置」按钮与文案提示。
 - 绑定成功后立即 `schedule()`；未绑定或 `reportEnabled=false` 时 `cancel()`。

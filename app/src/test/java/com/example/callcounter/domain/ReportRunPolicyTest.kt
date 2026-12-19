@@ -36,11 +36,40 @@ class ReportRunPolicyTest {
     }
 
     @Test
-    fun `slot success only marks elapsed automatic or manual slots`() {
-        assertFalse(ReportRunPolicy.shouldMarkSlotSuccess("", 800, manual = false))
-        assertFalse(ReportRunPolicy.shouldMarkSlotSuccess("15:00", 14 * 60, manual = true))
-        assertTrue(ReportRunPolicy.shouldMarkSlotSuccess("15:00", 15 * 60, manual = true))
-        assertTrue(ReportRunPolicy.shouldMarkSlotSuccess("11:00", 12 * 60, manual = false))
+    fun `slot success only marks elapsed slots`() {
+        assertFalse(ReportRunPolicy.shouldMarkSlotSuccess("", 800))
+        assertFalse(ReportRunPolicy.shouldMarkSlotSuccess("15:00", 14 * 60))
+        assertTrue(ReportRunPolicy.shouldMarkSlotSuccess("15:00", 15 * 60))
+        assertTrue(ReportRunPolicy.shouldMarkSlotSuccess("11:00", 12 * 60))
+    }
+
+    @Test
+    fun `requested slot must be configured and elapsed`() {
+        val slots = ReportSlots.parse("11:00,15:00,18:00")
+        assertEquals(
+            "",
+            ReportRunPolicy.eligibleRequestedSlot(
+                requestedSlot = "18:00",
+                activeSlots = slots,
+                nowMinute = 16 * 60 + 55
+            )
+        )
+        assertEquals(
+            "18:00",
+            ReportRunPolicy.eligibleRequestedSlot(
+                requestedSlot = "18:00",
+                activeSlots = slots,
+                nowMinute = 18 * 60
+            )
+        )
+        assertEquals(
+            "",
+            ReportRunPolicy.eligibleRequestedSlot(
+                requestedSlot = "12:00",
+                activeSlots = slots,
+                nowMinute = 19 * 60
+            )
+        )
     }
 
     @Test

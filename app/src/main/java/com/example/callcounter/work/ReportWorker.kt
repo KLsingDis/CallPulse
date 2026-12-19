@@ -3,7 +3,6 @@ package com.example.callcounter.work
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -25,6 +24,7 @@ import com.example.callcounter.domain.StatsViewMode
 import com.example.callcounter.domain.TodayOnlyPolicy
 import com.example.callcounter.net.ReportClient
 import com.example.callcounter.net.SendResult
+import com.example.callcounter.util.DeviceIdentity
 import com.example.callcounter.util.PrefsHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -123,13 +123,11 @@ class ReportWorker(
             it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE)
         }
         val activeSlots = ReportScheduler.activeSlots(prefs)
-        val effectiveRequested = if (
-            requestedSlot.isNotEmpty() && activeSlots.any { it.label == requestedSlot }
-        ) {
-            requestedSlot
-        } else {
-            ""
-        }
+        val effectiveRequested = ReportRunPolicy.eligibleRequestedSlot(
+            requestedSlot = requestedSlot,
+            activeSlots = activeSlots,
+            nowMinute = nowMinute
+        )
         val slot = if (effectiveRequested.isNotEmpty()) {
             effectiveRequested
         } else if (manual) {
@@ -144,7 +142,14 @@ class ReportWorker(
         if (!manual && slot.isNotEmpty() && prefs.isSlotDoneToday(slot, today)) {
             return Result.success()
         }
-        if (!manual && slot.isEmpty()) {
+        if (slot.isEmpty()) {
+            if (manual) {
+                setStatus(
+                    prefs,
+                    context.getString(R.string.report_status_waiting_slot),
+                    "NO_DUE_SLOT"
+                )
+            }
             return Result.success()
         }
 
@@ -188,7 +193,9 @@ class ReportWorker(
             val queuedResult = sendTodayReport(prefs, phone, item)
             if (queuedResult.success) {
                 prefs.removePending(item)
-                if (item.slot.isNotEmpty()) prefs.markSlotSuccess(item.slot, today)
+                if (ReportRunPolicy.shouldMarkSlotSuccess(item.slot, nowMinute)) {
+                    prefs.markSlotSuccess(item.slot, today)
+                }
             } else if (ReportRunPolicy.isNonRetryable(queuedResult.code)) {
                 prefs.removePending(item)
             }
@@ -196,7 +203,7 @@ class ReportWorker(
 
         val result = sendTodayReport(prefs, phone, payload)
         if (result.success) {
-            if (ReportRunPolicy.shouldMarkSlotSuccess(slot, nowMinute, manual)) {
+            if (ReportRunPolicy.shouldMarkSlotSuccess(slot, nowMinute)) {
                 prefs.markSlotSuccess(slot, today)
             }
             prefs.removePending(payload)
@@ -314,10 +321,7 @@ class ReportWorker(
     private fun dayString(): String =
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
-    private fun deviceId(context: Context): String = Settings.Secure.getString(
-        context.contentResolver,
-        Settings.Secure.ANDROID_ID
-    ) ?: ""
+    private fun deviceId(context: Context): String = DeviceIdentity.resolve(context)
 
     private fun appVersion(context: Context): String {
         return try {

@@ -101,9 +101,16 @@ object ReportScheduler {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 60, TimeUnit.SECONDS)
             .addTag(ReportWorker.TAG)
             .build()
+        // Why CANCEL_AND_REENQUEUE instead of UPDATE:
+        // WorkManager 2.9 UPDATE keeps the old WorkSpec lastEnqueueTime/periodCount
+        // while taking the newly computed initialDelay. That makes the next run
+        // "oldEnqueueTime + newDelay", which can already be in the past (fires
+        // immediately with a future slot label) and later anchors the period to
+        // the first (early) run time. Re-enqueue resets lastEnqueueTime so the
+        // period is always calculated from now to the next slot.
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             periodicWorkName(slot.label),
-            ExistingPeriodicWorkPolicy.UPDATE,
+            ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE,
             request
         )
     }

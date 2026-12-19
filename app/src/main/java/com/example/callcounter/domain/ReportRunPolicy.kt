@@ -20,11 +20,32 @@ object ReportRunPolicy {
 
     fun shouldRetry(runAttemptCount: Int): Boolean = runAttemptCount < MAX_RETRY_ATTEMPTS
 
-    fun shouldMarkSlotSuccess(slot: String, nowMinute: Int, manual: Boolean): Boolean {
-        if (slot.isEmpty()) return false
-        val elapsed = ReportSlots.parseOne(slot)?.minuteOfDay?.let { it <= nowMinute } == true
-        return !manual || elapsed
+    fun isSlotElapsed(slot: String, nowMinute: Int): Boolean =
+        slot.isNotEmpty() &&
+            ReportSlots.parseOne(slot)?.minuteOfDay?.let { it <= nowMinute } == true
+
+    /**
+     * 只接受“在配置内且已到点”的请求时隙。
+     *
+     * WorkManager / 旧版周期任务可能把未来时隙提前送达；提前发送会用当前数量
+     * 占住未来时隙并把它标记为今日完成，真正到点时反而跳过。
+     */
+    fun eligibleRequestedSlot(
+        requestedSlot: String,
+        activeSlots: List<ReportSlots.Slot>,
+        nowMinute: Int
+    ): String = if (
+        requestedSlot.isNotEmpty() &&
+        activeSlots.any { it.label == requestedSlot } &&
+        isSlotElapsed(requestedSlot, nowMinute)
+    ) {
+        requestedSlot
+    } else {
+        ""
     }
+
+    fun shouldMarkSlotSuccess(slot: String, nowMinute: Int): Boolean =
+        isSlotElapsed(slot, nowMinute)
 
     /** 待补发队列只重发今日、且不与当前即将发送的 slot 重复的条数。 */
     fun pendingToResend(

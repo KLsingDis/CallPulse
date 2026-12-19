@@ -42,6 +42,14 @@ class TodayOnlyPolicyTest {
     }
 
     @Test
+    fun `latest missing slot never backfills older slot when latest elapsed is done`() {
+        val slots = ReportSlots.parse("11:00,15:00,18:00")
+        assertNull(
+            TodayOnlyPolicy.latestMissingSlot(slots, 16 * 60, setOf("15:00"))
+        )
+    }
+
+    @Test
     fun `default slots are 11 15 18`() {
         assertEquals(
             listOf("11:00", "15:00", "18:00"),
@@ -67,12 +75,9 @@ class TodayOnlyPolicyTest {
     }
 
     @Test
-    fun `manual report before first slot falls back to first slot`() {
+    fun `manual report before first slot has no due slot`() {
         val slots = ReportSlots.parse("11:00,15:00,18:00")
-        assertEquals(
-            "11:00",
-            TodayOnlyPolicy.slotForManualReport(slots, 9 * 60)?.label
-        )
+        assertNull(TodayOnlyPolicy.slotForManualReport(slots, 9 * 60))
         assertNull(TodayOnlyPolicy.slotForManualReport(emptyList(), 9 * 60))
     }
 }
