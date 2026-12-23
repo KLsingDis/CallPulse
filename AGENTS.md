@@ -44,7 +44,7 @@ app/src/main/java/com/example/callcounter/
 ├── LocalStatsActivity.kt               # 二级本机统计（周/月 + 按天明细）
 ├── SetupGuideActivity.kt               # 安装/更新引导：手机号绑定 + 权限检查
 ├── di/AppContainer.kt                  # 手写依赖容器
-├── domain/                             # 纯逻辑：CallLogRules、CallLogProcessor、StatsPeriods、ReportSlots、ReportConfig、SetupGuidePolicy、TodayOnlyPolicy
+├── domain/                             # 纯逻辑：AppUpdatePolicy、CallLogRules、CallLogProcessor、StatsPeriods、ReportSlots、ReportConfig、SetupGuidePolicy、TodayOnlyPolicy
 ├── data/                               # model/、prefs/、repo/、source/（CallLog 查询）
 ├── net/ReportClient.kt                 # SaaS /api/v1/callpulse/bind 与 reports
 ├── work/、receiver/                    # ReportScheduler（WorkManager+闹钟）、ReportWorker（仅今日）、接收器

@@ -263,6 +263,44 @@ class ReportClientTest {
     }
 
     @Test
+    fun `parseBindResponse parses app update metadata and defaults onlyWorkHours to false`() {
+        val result = ReportClient.parseBindResponse(
+            200,
+            """
+            {
+              "success": true,
+              "account": {"username": "13800138000", "display_name": "张三"},
+              "config": {"slots": ["11:00", "15:00", "18:00"]},
+              "app_update": {
+                "latest_version": "2.2.0",
+                "latest_version_code": 18,
+                "min_version": "2.1.0",
+                "min_version_code": 15,
+                "download_url": "https://gitee.com/klsing/call-pulse/releases/v2.2.0",
+                "release_notes": "全天统计"
+              }
+            }
+            """.trimIndent()
+        )
+        assertTrue(result.success)
+        assertFalse(result.onlyWorkHours)
+        assertTrue(result.appUpdate?.latestVersionCode == 18)
+        assertTrue(result.appUpdate?.minVersionCode == 15)
+        assertTrue(result.appUpdate?.latestVersion == "2.2.0")
+    }
+
+    @Test
+    fun `parseTodayResponse maps app update required error`() {
+        val result = ReportClient.parseTodayResponse(
+            426,
+            """{"success":false,"code":"APP_UPDATE_REQUIRED","error":"请升级到最新版本"}"""
+        )
+        assertFalse(result.success)
+        assertTrue(result.code == "APP_UPDATE_REQUIRED")
+        assertTrue(result.message.contains("请升级到最新版本"))
+    }
+
+    @Test
     fun `allows only https or local debug urls`() {
         assertTrue(ReportClient.isAllowedUrl("https://www.jzpd.cloud"))
         assertTrue(ReportClient.isAllowedUrl("http://localhost:8000"))

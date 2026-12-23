@@ -2,6 +2,7 @@ package com.example.callcounter.util
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.callcounter.data.model.AppUpdateInfo
 import com.example.callcounter.data.model.ReportPayload
 import com.example.callcounter.data.prefs.UserSettings
 import com.example.callcounter.domain.ReportSlots
@@ -50,6 +51,10 @@ class PrefsHelper(context: Context) {
         private const val KEY_OVERVIEW_CACHE_JSON = "scope_overview_cache_json"
         private const val KEY_OVERVIEW_CACHE_AT = "scope_overview_cache_at"
         private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
+        private const val KEY_LAST_UPDATE_CHECK_AT = "last_update_check_at"
+        private const val KEY_UPDATE_DISMISSED_CODE = "update_dismissed_version_code"
+        private const val KEY_UPDATE_DISMISSED_DATE = "update_dismissed_date"
+        private const val KEY_CACHED_APP_UPDATE = "cached_app_update_json"
         private const val KEY_SLOT_SUCCESS_PREFIX = "slot_success_"
 
         const val MODE_SERVER = "server"
@@ -244,8 +249,30 @@ class PrefsHelper(context: Context) {
         set(value) = prefs.edit().putString(KEY_WORK_END, value).apply()
 
     var onlyWorkHours: Boolean
-        get() = prefs.getBoolean(KEY_ONLY_WORK_HOURS, true)
+        get() = prefs.getBoolean(KEY_ONLY_WORK_HOURS, false)
         set(value) = prefs.edit().putBoolean(KEY_ONLY_WORK_HOURS, value).apply()
+
+    var lastUpdateCheckAt: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_CHECK_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_AT, value).apply()
+
+    var updateDismissedVersionCode: Int
+        get() = prefs.getInt(KEY_UPDATE_DISMISSED_CODE, 0)
+        set(value) = prefs.edit().putInt(KEY_UPDATE_DISMISSED_CODE, value).apply()
+
+    var updateDismissedDate: String
+        get() = prefs.getString(KEY_UPDATE_DISMISSED_DATE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_UPDATE_DISMISSED_DATE, value).apply()
+
+    var cachedAppUpdate: AppUpdateInfo?
+        get() = AppUpdateInfo.fromJsonString(prefs.getString(KEY_CACHED_APP_UPDATE, "") ?: "")
+        set(value) {
+            if (value == null) {
+                prefs.edit().remove(KEY_CACHED_APP_UPDATE).apply()
+            } else {
+                prefs.edit().putString(KEY_CACHED_APP_UPDATE, value.toJsonString()).apply()
+            }
+        }
 
     /**
      * 上一次真正排进 AlarmManager / WorkManager 的时隙。

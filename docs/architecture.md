@@ -41,6 +41,7 @@ app/src/main/java/com/example/callcounter/
 ├── ScopeVolumeActivity.kt       # 二级页：门店 / 小组电话量与阿姨分享量成员明细
 ├── di/AppContainer.kt           # 手写依赖容器（无 DI 框架）
 ├── domain/
+│   ├── AppUpdatePolicy.kt       # 服务端驱动更新决策（NONE / OPTIONAL / FORCE）
 │   ├── CallLogRules.kt          # 统计口径：去重窗口、短号开关与阈值
 │   ├── CallLogProcessor.kt      # 纯函数：过滤 → 排序 → 去重 → 汇总/按天
 │   ├── ReportConfig.kt          # 手机号/上报配置校验辅助

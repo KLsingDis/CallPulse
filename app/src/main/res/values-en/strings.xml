@@ -215,4 +215,10 @@
     <string name="scope_share_note">WeChat group shares · attributed to sharer</string>
     <string name="scope_shares_value">%1$d</string>
     <string name="scope_member_share_value">Shares %1$d</string>
+    <string name="app_update_title">New version available %1$s</string>
+    <string name="app_update_force_title">Update required: %1$s</string>
+    <string name="app_update_default_message">Update now for the latest counting rules and stability fixes.</string>
+    <string name="app_update_action_now">Update now</string>
+    <string name="app_update_action_later">Later</string>
+    <string name="app_update_open_failed">Unable to open download link. Contact your administrator.</string>
 </resources>

@@ -69,7 +69,15 @@ CallPulse (Android)
 | 404 | `PHONE_UNBOUND` | 无匹配在职账号 |
 | 429 | `RATE_LIMITED` | 同 IP/手机号短时间请求过多 |
 
-配置来源：优先 `SystemConfig(key="callpulse_upload_config")`，缺省使用常量 `CALLPULSE_UPLOAD_CONFIG`（`slots=["11:00","15:00","18:00"]`、`work_start="09:30"`、`work_end="18:30"`、`only_work_hours=true`）。仅服务端可改，用户不可见。
+配置来源：优先 `SystemConfig(key="callpulse_upload_config")`，缺省使用常量 `CALLPULSE_UPLOAD_CONFIG`（`slots=["11:00","15:00","18:00"]`、`work_start="09:30"`、`work_end="18:30"`、`only_work_hours=false`）。仅服务端可改，用户不可见。
+
+#### 2.2.1 版本更新策略与旧版治理（2026-12-23）
+
+- `CallPulseDevice` 新增可空字段 `app_version`、`app_version_code`（启动期幂等 `ALTER TABLE` 兼容旧库），在 `/bind`、`/config`、`/reports` 中自动记录（支持请求体或 `X-App-Version` / `X-App-Version-Code` 请求头）。
+- 新增配置键 `SystemConfig(key="callpulse_app_update")`（默认常量 `CALLPULSE_APP_UPDATE_CONFIG`）：`latest_version`、`latest_version_code`、`min_version`、`min_version_code`、`block_below_min_on_report`（默认 `false`）、`download_url`（仅允许 `https://`）、`release_notes`、`block_message`。
+- `/bind`、`/config`、`/reports` 响应体增量返回 `app_update`（旧版 APK 自动忽略）。
+- `POST /api/v1/callpulse/reports`：当 `block_below_min_on_report=true` 且设备版本低于最低版本（优先 `app_version_code < min_version_code`，旧版无 `versionCode` 时按语义化版本号比较）时返回 HTTP `426 APP_UPDATE_REQUIRED`。
+- 新增管理员接口：`GET /api/v1/callpulse/devices`（活跃设备版本分布与待升级名单）、`GET/PUT /api/v1/callpulse/app-update-config`（在线读写更新策略）。
 
 ### 2.3 今日上报接口
 

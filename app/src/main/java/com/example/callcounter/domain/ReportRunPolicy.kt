@@ -13,7 +13,8 @@ object ReportRunPolicy {
         "PHONE_UNBOUND",
         "ACCOUNT_DISABLED",
         "PHONE_INVALID",
-        "CONFIG_MISSING"
+        "CONFIG_MISSING",
+        "APP_UPDATE_REQUIRED"
     )
 
     fun isNonRetryable(code: String): Boolean = code in NON_RETRYABLE_CODES

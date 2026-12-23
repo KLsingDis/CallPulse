@@ -113,8 +113,8 @@ class ReportWorker(
             return Result.failure()
         }
 
-        // 每天首次执行拉取一次 SaaS 配置，避免后台调整 slots/工作时段后老设备永久 SLOT_INVALID。
-        val refreshed = refreshConfigIfNeeded(prefs, today)
+        // 每天首次执行拉取一次 SaaS 配置；手动「重新上报」强制刷新以同步最新统计口径。
+        val refreshed = refreshConfigIfNeeded(prefs, today, force = manual)
         if (refreshed) {
             ReportScheduler.schedule(context)
         }
@@ -287,7 +287,9 @@ class ReportWorker(
             prefs.boundRole = result.role
             prefs.boundRoleLabel = result.roleLabel
         }
+        prefs.cachedAppUpdate = result.appUpdate
         prefs.lastConfigRefreshDate = today
+        prefs.lastUpdateCheckAt = System.currentTimeMillis()
         return true
     }
 

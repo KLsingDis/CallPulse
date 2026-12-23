@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -19,12 +20,15 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.example.callcounter.data.model.AppUpdateInfo
 import com.example.callcounter.data.model.ScopeOverview
 import com.example.callcounter.databinding.ActivityMainBinding
 import com.example.callcounter.databinding.DialogTargetBinding
 import com.example.callcounter.databinding.ItemUploadSlotBinding
 import com.example.callcounter.databinding.ViewScopeVolumeCardBinding
 import com.example.callcounter.di.AppContainer
+import com.example.callcounter.domain.AppUpdateAction
+import com.example.callcounter.domain.AppUpdatePolicy
 import com.example.callcounter.domain.ReportSlots
 import com.example.callcounter.domain.ScopeCardKind
 import com.example.callcounter.domain.ScopeNotice
@@ -34,6 +38,7 @@ import com.example.callcounter.domain.SetupGuidePolicy
 import com.example.callcounter.domain.SetupState
 import com.example.callcounter.domain.StatsViewMode
 import com.example.callcounter.domain.TodayOnlyPolicy
+import com.example.callcounter.net.ReportClient
 import com.example.callcounter.ui.celebration.CelebrationOverlay
 import com.example.callcounter.ui.main.MainUiEvent
 import com.example.callcounter.ui.main.MainUiState
@@ -45,7 +50,9 @@ import com.example.callcounter.util.PrefsHelper
 import com.example.callcounter.work.ReportScheduler
 import com.example.callcounter.work.ReportWorker
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -74,6 +81,8 @@ class MainActivity : AppCompatActivity() {
     private var permissionDenied = false
     private var lastAutoSyncAttemptMs = 0L
     private var uploadRunning = false
+    private var updateCheckRunning = false
+    private var updateDialog: AlertDialog? = null
 
     private val permissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -132,10 +141,13 @@ class MainActivity : AppCompatActivity() {
         if (prefs.reportEnabled && prefs.hasDeviceBinding()) {
             ReportScheduler.schedule(this)
             maybeCatchUpToday()
+            checkAppUpdateIfNeeded()
         }
     }
 
     override fun onDestroy() {
+        updateDialog?.dismiss()
+        updateDialog = null
         celebrationOverlay.destroy()
         super.onDestroy()
     }
@@ -230,6 +242,7 @@ class MainActivity : AppCompatActivity() {
             binding.reportCard.tvUploadStatus.setText(R.string.report_status_no_permission)
             return
         }
+        refreshStats()
         uploadRunning = true
         binding.reportCard.btnReupload.isEnabled = false
         binding.reportCard.tvUploadStatus.setText(R.string.report_uploading)
@@ -268,7 +281,9 @@ class MainActivity : AppCompatActivity() {
                 if (running) {
                     binding.reportCard.tvUploadStatus.setText(R.string.report_uploading)
                 } else {
+                    refreshStats()
                     updateReportCard()
+                    maybeShowCachedAppUpdate()
                 }
             }
     }
@@ -644,5 +659,118 @@ class MainActivity : AppCompatActivity() {
             this,
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun checkAppUpdateIfNeeded() {
+        val cached = prefs.cachedAppUpdate
+        if (cached != null) {
+            maybeShowAppUpdateDialog(cached)
+        }
+        if (updateCheckRunning || !prefs.hasDeviceBinding()) return
+        val now = System.currentTimeMillis()
+        val cooldownMs = 4 * 60 * 60 * 1000L
+        if (now - prefs.lastUpdateCheckAt < cooldownMs) return
+        val token = prefs.deviceToken
+        if (token.isBlank()) return
+
+        updateCheckRunning = true
+        val prevOnlyWorkHours = prefs.onlyWorkHours
+        val prevWorkStart = prefs.workStart
+        val prevWorkEnd = prefs.workEnd
+        val prevReportTimes = prefs.reportTimes
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ReportClient.fetchConfig(
+                    deviceToken = token,
+                    appVersion = BuildConfig.VERSION_NAME,
+                    appVersionCode = BuildConfig.VERSION_CODE
+                )
+            }
+            updateCheckRunning = false
+            if (!result.success) return@launch
+
+            prefs.lastUpdateCheckAt = System.currentTimeMillis()
+            prefs.applyUploadConfig(
+                slots = result.slots,
+                workStart = result.workStart,
+                workEnd = result.workEnd,
+                onlyWorkHours = result.onlyWorkHours
+            )
+            if (result.role.isNotBlank()) {
+                prefs.boundRole = result.role
+                prefs.boundRoleLabel = result.roleLabel
+            }
+            prefs.cachedAppUpdate = result.appUpdate
+            prefs.lastConfigRefreshDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+            val configChanged = prevOnlyWorkHours != prefs.onlyWorkHours ||
+                prevWorkStart != prefs.workStart ||
+                prevWorkEnd != prefs.workEnd ||
+                prevReportTimes != prefs.reportTimes
+            if (configChanged) {
+                ReportScheduler.schedule(this@MainActivity)
+                refreshStats()
+                updateReportCard()
+            }
+            result.appUpdate?.let(::maybeShowAppUpdateDialog)
+        }
+    }
+
+    private fun maybeShowCachedAppUpdate() {
+        prefs.cachedAppUpdate?.let(::maybeShowAppUpdateDialog)
+    }
+
+    private fun maybeShowAppUpdateDialog(info: AppUpdateInfo) {
+        if (isFinishing || isDestroyed) return
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val action = AppUpdatePolicy.evaluate(
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            info = info,
+            dismissedVersionCode = prefs.updateDismissedVersionCode,
+            dismissedDate = prefs.updateDismissedDate,
+            today = today
+        )
+        if (action == AppUpdateAction.NONE) return
+        if (updateDialog?.isShowing == true) return
+
+        val force = action == AppUpdateAction.FORCE
+        val versionLabel = info.latestVersion.ifBlank { "v${info.latestVersionCode}" }
+        val title = getString(
+            if (force) R.string.app_update_force_title else R.string.app_update_title,
+            versionLabel
+        )
+        val message = info.releaseNotes.ifBlank {
+            getString(R.string.app_update_default_message)
+        }
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setCancelable(!force)
+            .setPositiveButton(R.string.app_update_action_now) { _, _ ->
+                openUpdateDownload(info.downloadUrl)
+            }
+        if (!force) {
+            builder.setNegativeButton(R.string.app_update_action_later) { _, _ ->
+                prefs.updateDismissedVersionCode = info.latestVersionCode
+                prefs.updateDismissedDate = today
+            }
+        }
+        updateDialog = builder.create().also { dialog ->
+            dialog.setOnDismissListener { updateDialog = null }
+            dialog.show()
+        }
+    }
+
+    private fun openUpdateDownload(url: String) {
+        if (!AppUpdatePolicy.isSafeDownloadUrl(url)) {
+            Toast.makeText(this, R.string.app_update_open_failed, Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            Toast.makeText(this, R.string.app_update_open_failed, Toast.LENGTH_LONG).show()
+        }
     }
 }

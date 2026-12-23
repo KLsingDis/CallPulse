@@ -1,6 +1,7 @@
 package com.example.callcounter.net
 
 import com.example.callcounter.BuildConfig
+import com.example.callcounter.data.model.AppUpdateInfo
 import com.example.callcounter.data.model.ReportPayload
 import com.example.callcounter.data.model.ScopeOverview
 import com.example.callcounter.data.model.ScopeOverviewMember
@@ -30,7 +31,8 @@ data class BindResult(
     /** SaaS 下发设备级凭证后返回；旧服务端为空时回退应用 key 兼容。 */
     val deviceToken: String = "",
     val role: String = "",
-    val roleLabel: String = ""
+    val roleLabel: String = "",
+    val appUpdate: AppUpdateInfo? = null
 )
 
 data class ScopeOverviewResult(
@@ -48,7 +50,8 @@ object ReportClient {
         password: String,
         deviceId: String,
         appVersion: String,
-        baseUrl: String = BuildConfig.SAAS_BASE_URL
+        baseUrl: String = BuildConfig.SAAS_BASE_URL,
+        appVersionCode: Int = BuildConfig.VERSION_CODE
     ): BindResult {
         val base = normalizeBase(baseUrl)
         if (base.isEmpty()) {
@@ -59,20 +62,32 @@ object ReportClient {
             put("password", password)
             put("device_id", deviceId)
             put("app_version", appVersion)
+            put("app_version_code", appVersionCode)
         }
-        val response = postRaw("$base/api/v1/callpulse/bind", body, "")
+        val response = postRaw(
+            url = "$base/api/v1/callpulse/bind",
+            body = body,
+            token = "",
+            extraHeaders = versionHeaders(appVersion, appVersionCode)
+        )
         return parseBindResponse(response.code, response.body, response.error)
     }
 
     fun fetchConfig(
         deviceToken: String,
-        baseUrl: String = BuildConfig.SAAS_BASE_URL
+        baseUrl: String = BuildConfig.SAAS_BASE_URL,
+        appVersion: String = BuildConfig.VERSION_NAME,
+        appVersionCode: Int = BuildConfig.VERSION_CODE
     ): BindResult {
         val base = normalizeBase(baseUrl)
         if (base.isEmpty() || deviceToken.isBlank()) {
             return BindResult(false, "设备绑定已失效，请重新绑定", "CONFIG_MISSING")
         }
-        val response = getRaw("$base/api/v1/callpulse/config", deviceToken)
+        val response = getRaw(
+            url = "$base/api/v1/callpulse/config",
+            token = deviceToken,
+            extraHeaders = versionHeaders(appVersion, appVersionCode)
+        )
         return parseBindResponse(response.code, response.body, response.error)
     }
 
@@ -107,11 +122,17 @@ object ReportClient {
             put("slot", payload.slot)
             put("device_id", payload.deviceId)
             put("app_version", payload.appVersion)
+            put("app_version_code", BuildConfig.VERSION_CODE)
             put("reported_at", payload.reportedAt)
             if (payload.windowStart.isNotEmpty()) put("window_start", payload.windowStart)
             if (payload.windowEnd.isNotEmpty()) put("window_end", payload.windowEnd)
         }
-        val response = postRaw("$base/api/v1/callpulse/reports", body, bearer)
+        val response = postRaw(
+            url = "$base/api/v1/callpulse/reports",
+            body = body,
+            token = bearer,
+            extraHeaders = versionHeaders(payload.appVersion, BuildConfig.VERSION_CODE)
+        )
         return parseTodayResponse(response.code, response.body, response.error)
     }
 
@@ -149,7 +170,18 @@ object ReportClient {
         val error: String = ""
     )
 
-    private fun postRaw(url: String, body: JSONObject, token: String): RawResponse {
+    private fun versionHeaders(appVersion: String, appVersionCode: Int): Map<String, String> =
+        buildMap {
+            if (appVersion.isNotBlank()) put("X-App-Version", appVersion.trim())
+            if (appVersionCode > 0) put("X-App-Version-Code", appVersionCode.toString())
+        }
+
+    private fun postRaw(
+        url: String,
+        body: JSONObject,
+        token: String,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): RawResponse {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -162,6 +194,7 @@ object ReportClient {
                 if (token.isNotBlank()) {
                     setRequestProperty("Authorization", "Bearer $token")
                 }
+                extraHeaders.forEach { (key, value) -> setRequestProperty(key, value) }
             }
             connection.outputStream.use { output ->
                 output.write(body.toString().toByteArray(Charsets.UTF_8))
@@ -179,7 +212,11 @@ object ReportClient {
         }
     }
 
-    private fun getRaw(url: String, token: String): RawResponse {
+    private fun getRaw(
+        url: String,
+        token: String,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): RawResponse {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -190,6 +227,7 @@ object ReportClient {
                 if (token.isNotBlank()) {
                     setRequestProperty("Authorization", "Bearer $token")
                 }
+                extraHeaders.forEach { (key, value) -> setRequestProperty(key, value) }
             }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -240,10 +278,11 @@ object ReportClient {
             slots = slots,
             workStart = config.optString("work_start"),
             workEnd = config.optString("work_end"),
-            onlyWorkHours = config.optBoolean("only_work_hours", true),
+            onlyWorkHours = config.optBoolean("only_work_hours", false),
             deviceToken = json.optString("device_token"),
             role = account.optString("role"),
-            roleLabel = account.optString("role_label")
+            roleLabel = account.optString("role_label"),
+            appUpdate = AppUpdateInfo.fromJson(json.optJSONObject("app_update"))
         )
     }
 

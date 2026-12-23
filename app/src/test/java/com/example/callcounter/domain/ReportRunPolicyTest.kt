@@ -24,6 +24,7 @@ class ReportRunPolicyTest {
         assertTrue(ReportRunPolicy.isNonRetryable("DATE_NOT_TODAY"))
         assertTrue(ReportRunPolicy.isNonRetryable("SLOT_INVALID"))
         assertTrue(ReportRunPolicy.isNonRetryable("PHONE_UNBOUND"))
+        assertTrue(ReportRunPolicy.isNonRetryable("APP_UPDATE_REQUIRED"))
         assertFalse(ReportRunPolicy.isNonRetryable(""))
         assertFalse(ReportRunPolicy.isNonRetryable("NETWORK_ERROR"))
     }
