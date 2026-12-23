@@ -221,4 +221,12 @@
     <string name="app_update_action_now">Update now</string>
     <string name="app_update_action_later">Later</string>
     <string name="app_update_open_failed">Unable to open download link. Contact your administrator.</string>
+    <string name="app_update_downloading">Downloading update package…</string>
+    <string name="app_update_progress_percent">%1$d%%</string>
+    <string name="app_update_download_failed_title">Download failed</string>
+    <string name="app_update_action_retry">Retry</string>
+    <string name="app_update_action_browser">Download in browser</string>
+    <string name="app_update_install_permission_title">Allow app updates</string>
+    <string name="app_update_install_permission_message">Enable "Install unknown apps" for CallPulse in system settings to continue installing (your account binding is kept).</string>
+    <string name="app_update_install_permission_action">Open settings</string>
 </resources>

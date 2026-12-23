@@ -14,6 +14,7 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -23,6 +24,7 @@ import androidx.work.WorkManager
 import com.example.callcounter.data.model.AppUpdateInfo
 import com.example.callcounter.data.model.ScopeOverview
 import com.example.callcounter.databinding.ActivityMainBinding
+import com.example.callcounter.databinding.DialogAppUpdateProgressBinding
 import com.example.callcounter.databinding.DialogTargetBinding
 import com.example.callcounter.databinding.ItemUploadSlotBinding
 import com.example.callcounter.databinding.ViewScopeVolumeCardBinding
@@ -38,6 +40,8 @@ import com.example.callcounter.domain.SetupGuidePolicy
 import com.example.callcounter.domain.SetupState
 import com.example.callcounter.domain.StatsViewMode
 import com.example.callcounter.domain.TodayOnlyPolicy
+import com.example.callcounter.net.ApkDownloadResult
+import com.example.callcounter.net.ApkDownloader
 import com.example.callcounter.net.ReportClient
 import com.example.callcounter.ui.celebration.CelebrationOverlay
 import com.example.callcounter.ui.main.MainUiEvent
@@ -53,6 +57,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -83,6 +88,25 @@ class MainActivity : AppCompatActivity() {
     private var uploadRunning = false
     private var updateCheckRunning = false
     private var updateDialog: AlertDialog? = null
+    private var pendingInstallApk: File? = null
+    private var pendingUpdateInfo: AppUpdateInfo? = null
+    private var awaitingInstallPermissionResult = false
+
+    private val installPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        awaitingInstallPermissionResult = false
+        val apk = pendingInstallApk
+        val info = pendingUpdateInfo
+        if (apk != null && apk.exists() && canInstallUnknownApps()) {
+            launchApkInstaller(apk)
+        } else if (info != null) {
+            showDownloadErrorDialog(
+                info,
+                getString(R.string.app_update_install_permission_message)
+            )
+        }
+    }
 
     private val permissionsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -722,7 +746,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun maybeShowAppUpdateDialog(info: AppUpdateInfo) {
-        if (isFinishing || isDestroyed) return
+        if (isFinishing || isDestroyed || awaitingInstallPermissionResult) return
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val action = AppUpdatePolicy.evaluate(
             currentVersionCode = BuildConfig.VERSION_CODE,
@@ -748,7 +772,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage(message)
             .setCancelable(!force)
             .setPositiveButton(R.string.app_update_action_now) { _, _ ->
-                openUpdateDownload(info.downloadUrl)
+                startInAppUpdateDownload(info)
             }
         if (!force) {
             builder.setNegativeButton(R.string.app_update_action_later) { _, _ ->
@@ -759,6 +783,146 @@ class MainActivity : AppCompatActivity() {
         updateDialog = builder.create().also { dialog ->
             dialog.setOnDismissListener { updateDialog = null }
             dialog.show()
+        }
+    }
+
+    private fun startInAppUpdateDownload(info: AppUpdateInfo) {
+        if (!AppUpdatePolicy.isSafeDownloadUrl(info.downloadUrl)) {
+            Toast.makeText(this, R.string.app_update_open_failed, Toast.LENGTH_LONG).show()
+            return
+        }
+        pendingUpdateInfo = info
+        val progressBinding = DialogAppUpdateProgressBinding.inflate(layoutInflater)
+        progressBinding.progressUpdateDownload.isIndeterminate = false
+        progressBinding.progressUpdateDownload.setProgressCompat(0, false)
+        progressBinding.tvUpdateProgressPercent.text = getString(R.string.app_update_progress_percent, 0)
+
+        val versionLabel = info.latestVersion.ifBlank { "v${info.latestVersionCode}" }
+        val progressDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.app_update_title, versionLabel))
+            .setView(progressBinding.root)
+            .setCancelable(false)
+            .create()
+        updateDialog?.dismiss()
+        updateDialog = progressDialog
+        progressDialog.setOnDismissListener {
+            if (updateDialog === progressDialog) updateDialog = null
+        }
+        progressDialog.show()
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                ApkDownloader.download(
+                    context = applicationContext,
+                    url = info.downloadUrl,
+                    expectedSha256 = info.apkSha256,
+                    onProgress = { percent ->
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && progressDialog.isShowing) {
+                                if (percent < 0) {
+                                    progressBinding.progressUpdateDownload.isIndeterminate = true
+                                    progressBinding.tvUpdateProgressPercent.text = ""
+                                } else {
+                                    progressBinding.progressUpdateDownload.isIndeterminate = false
+                                    progressBinding.progressUpdateDownload.setProgressCompat(
+                                        percent,
+                                        true
+                                    )
+                                    progressBinding.tvUpdateProgressPercent.text = getString(
+                                        R.string.app_update_progress_percent,
+                                        percent
+                                    )
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+            if (isFinishing || isDestroyed) return@launch
+            progressDialog.dismiss()
+            when (result) {
+                is ApkDownloadResult.Success -> {
+                    pendingInstallApk = result.apkFile
+                    if (canInstallUnknownApps()) {
+                        launchApkInstaller(result.apkFile)
+                    } else {
+                        showInstallPermissionDialog()
+                    }
+                }
+                is ApkDownloadResult.Failure -> showDownloadErrorDialog(info, result.message)
+            }
+        }
+    }
+
+    private fun showDownloadErrorDialog(info: AppUpdateInfo, message: String) {
+        if (isFinishing || isDestroyed) return
+        val force = info.minVersionCode > 0 && BuildConfig.VERSION_CODE < info.minVersionCode
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.app_update_download_failed_title)
+            .setMessage(message)
+            .setCancelable(!force)
+            .setPositiveButton(R.string.app_update_action_retry) { _, _ ->
+                startInAppUpdateDownload(info)
+            }
+            .setNeutralButton(R.string.app_update_action_browser) { _, _ ->
+                openUpdateDownload(info.downloadUrl)
+            }
+        if (!force) {
+            builder.setNegativeButton(R.string.cancel, null)
+        }
+        updateDialog = builder.create().also { dialog ->
+            dialog.setOnDismissListener { if (updateDialog === dialog) updateDialog = null }
+            dialog.show()
+        }
+    }
+
+    private fun showInstallPermissionDialog() {
+        if (isFinishing || isDestroyed) return
+        val info = pendingUpdateInfo
+        val force = info != null &&
+            info.minVersionCode > 0 &&
+            BuildConfig.VERSION_CODE < info.minVersionCode
+        updateDialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.app_update_install_permission_title)
+            .setMessage(R.string.app_update_install_permission_message)
+            .setCancelable(!force)
+            .setPositiveButton(R.string.app_update_install_permission_action) { _, _ ->
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                )
+                awaitingInstallPermissionResult = true
+                runCatching { installPermissionLauncher.launch(intent) }.onFailure {
+                    awaitingInstallPermissionResult = false
+                    pendingUpdateInfo?.let { target -> openUpdateDownload(target.downloadUrl) }
+                }
+            }
+            .setNegativeButton(R.string.app_update_action_browser) { _, _ ->
+                pendingUpdateInfo?.let { target -> openUpdateDownload(target.downloadUrl) }
+            }
+            .create()
+            .also { dialog ->
+                dialog.setOnDismissListener { if (updateDialog === dialog) updateDialog = null }
+                dialog.show()
+            }
+    }
+
+    private fun canInstallUnknownApps(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+
+    private fun launchApkInstaller(apkFile: File) {
+        val uri = FileProvider.getUriForFile(
+            this,
+            "$packageName.fileprovider",
+            apkFile
+        )
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            pendingUpdateInfo?.let { info -> openUpdateDownload(info.downloadUrl) }
+                ?: Toast.makeText(this, R.string.app_update_open_failed, Toast.LENGTH_LONG).show()
         }
     }
 

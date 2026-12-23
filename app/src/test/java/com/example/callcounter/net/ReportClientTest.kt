@@ -277,6 +277,7 @@ class ReportClientTest {
                 "min_version": "2.1.0",
                 "min_version_code": 15,
                 "download_url": "https://gitee.com/klsing/call-pulse/releases/v2.2.0",
+                "apk_sha256": "f80ac247310ebda75143b60e8d66f51dfbe8229b2e93d38feae2030afaf6806f",
                 "release_notes": "全天统计"
               }
             }
@@ -287,6 +288,10 @@ class ReportClientTest {
         assertTrue(result.appUpdate?.latestVersionCode == 18)
         assertTrue(result.appUpdate?.minVersionCode == 15)
         assertTrue(result.appUpdate?.latestVersion == "2.2.0")
+        assertTrue(
+            result.appUpdate?.apkSha256 ==
+                "f80ac247310ebda75143b60e8d66f51dfbe8229b2e93d38feae2030afaf6806f"
+        )
     }
 
     @Test

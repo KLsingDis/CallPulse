@@ -11,7 +11,8 @@ data class AppUpdateInfo(
     val minVersion: String = "",
     val minVersionCode: Int = 0,
     val downloadUrl: String = "",
-    val releaseNotes: String = ""
+    val releaseNotes: String = "",
+    val apkSha256: String = ""
 ) {
     fun toJsonString(): String = JSONObject().apply {
         put("latest_version", latestVersion)
@@ -20,6 +21,7 @@ data class AppUpdateInfo(
         put("min_version_code", minVersionCode)
         put("download_url", downloadUrl)
         put("release_notes", releaseNotes)
+        put("apk_sha256", apkSha256)
     }.toString()
 
     companion object {
@@ -31,7 +33,8 @@ data class AppUpdateInfo(
                 minVersion = json.optString("min_version").trim(),
                 minVersionCode = json.optInt("min_version_code", 0).coerceAtLeast(0),
                 downloadUrl = json.optString("download_url").trim(),
-                releaseNotes = json.optString("release_notes").trim()
+                releaseNotes = json.optString("release_notes").trim(),
+                apkSha256 = json.optString("apk_sha256").trim().lowercase()
             )
             return if (
                 info.latestVersionCode > 0 ||

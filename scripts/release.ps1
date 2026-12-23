@@ -10,7 +10,9 @@ param(
 
     [string]$ReleaseNotes = "",
     [switch]$SkipGitee,
-    [switch]$SkipPush
+    [switch]$SkipPush,
+    [switch]$SkipServer,
+    [string]$ServerHost = "peidanzs"
 )
 
 $ErrorActionPreference = "Stop"
@@ -136,9 +138,15 @@ if ($LASTEXITCODE -ne 0) { throw "Tag creation failed." }
 
 if (-not $SkipPush) {
     git push origin master
-    if ($LASTEXITCODE -ne 0) { throw "Source push failed." }
+    if ($LASTEXITCODE -ne 0) {
+        git -c http.sslBackend=openssl push origin master
+        if ($LASTEXITCODE -ne 0) { throw "Source push failed." }
+    }
     git push origin $tag
-    if ($LASTEXITCODE -ne 0) { throw "Tag push failed." }
+    if ($LASTEXITCODE -ne 0) {
+        git -c http.sslBackend=openssl push origin $tag
+        if ($LASTEXITCODE -ne 0) { throw "Tag push failed." }
+    }
 }
 
 if (-not $SkipGitee) {
@@ -148,6 +156,14 @@ if (-not $SkipGitee) {
     & $python $publishScript --repo klsing/call-pulse --tag $tag --version $VersionName --apk $apk --asset-name $publishedName --notes-file $notesFile
     if ($LASTEXITCODE -ne 0) {
         throw "Gitee Release publish failed. Source/tag already pushed; rerun scripts/publish_gitee_release.py to finish without recreating tag."
+    }
+}
+
+if (-not $SkipServer) {
+    $serverPublishScript = Join-Path $repoRoot "scripts/publish_server_release.py"
+    & $python $serverPublishScript --host $ServerHost --version $VersionName --version-code $VersionCode --apk $apk --notes $ReleaseNotes
+    if ($LASTEXITCODE -ne 0) {
+        throw "Self-hosted server publish failed. Rerun scripts/publish_server_release.py to finish without recreating tag."
     }
 }
 
